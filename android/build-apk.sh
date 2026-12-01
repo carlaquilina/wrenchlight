@@ -20,6 +20,7 @@ javac --release 8 -Xlint:-options -cp $T/android-4.1.1.4.jar:$T/json-20240303.ja
 cp -r apk-src build/apk-src
 mkdir -p build/apk-src/root/assets
 cp ../wrenchlight/web/index.html build/apk-src/root/assets/index.html
+cp ../wrenchlight/web/pin.html build/apk-src/root/assets/pin.html
 java -cp $T/dalvik-dx-16.0.1.jar com.android.dx.command.Main --dex --min-sdk-version=24 --output=build/apk-src/root/classes.dex build/classes
 CP=build/buildtool:$T/ARSCLib-1.4.0.jar:$T/apksig-2.3.0.jar
 $J -cp $CP Build build/apk-src build/unsigned.apk build/Wrenchlight.apk "$KEYSTORE" "$KEYSTORE_PASS"

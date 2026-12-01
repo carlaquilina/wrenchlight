@@ -92,9 +92,28 @@ public final class Diag {
         return Dtc.parseMode03(link.obd(Hex.bytes(0x03), 1500));
     }
 
-    public JSONArray live() throws IOException, JSONException {
+    private java.util.Set<Integer> supported;
+
+    /** PIDs the engine computer says it supports, or null if it won't say. */
+    public synchronized java.util.Set<Integer> supportedPids() throws IOException {
+        if (supported == null) {
+            java.util.Set<Integer> found = new java.util.HashSet<Integer>();
+            for (int base : LiveData.SUPPORT_PIDS) {
+                if (base != 0 && !found.contains(base)) break;
+                try { for (byte[] r : link.obd(Hex.bytes(0x01, base), 800)) found.addAll(LiveData.parseSupport(r)); }
+                catch (Link.LinkTimeout e) { break; }
+            }
+            supported = found;
+        }
+        return supported.isEmpty() ? null : supported;
+    }
+
+    public JSONArray live(boolean everything) throws IOException, JSONException {
         JSONArray out = new JSONArray();
+        java.util.Set<Integer> sup = supportedPids();
         for (LiveData.Pid p : LiveData.PIDS) {
+            if (!everything && !LiveData.isDefault(p.key)) continue;
+            if (sup != null && !sup.contains(p.pid)) continue;
             Double v = null;
             try {
                 for (byte[] r : link.obd(Hex.bytes(0x01, p.pid), 800)) { v = LiveData.decode(p, r); if (v != null) break; }
@@ -105,5 +124,33 @@ public final class Diag {
             out.put(o);
         }
         return out;
+    }
+
+    /** Per-cylinder misfire counts from the engine computer's misfire monitor (OBD Mode 06). */
+    public JSONObject misfires() throws IOException, JSONException {
+        JSONArray cyls = new JSONArray();
+        for (int cyl = 1; cyl <= 8; cyl++) {
+            int mid = 0xA1 + cyl;
+            Integer recent = null, avg = null;
+            try {
+                for (byte[] r : link.obd(Hex.bytes(0x06, mid), 1000))
+                    for (int[] rec : LiveData.parseMode06(r)) {
+                        if (rec[0] != mid) continue;
+                        if (rec[1] == LiveData.TID_RECENT) recent = rec[2];
+                        else if (rec[1] == LiveData.TID_EWMA) avg = rec[2];
+                    }
+            } catch (Link.LinkTimeout ignored) {}
+            if (recent == null && avg == null) continue;
+            JSONObject o = new JSONObject();
+            o.put("cylinder", cyl);
+            o.put("recent", recent == null ? JSONObject.NULL : recent);
+            o.put("average", avg == null ? JSONObject.NULL : avg);
+            cyls.put(o);
+        }
+        JSONObject res = new JSONObject();
+        res.put("cylinders", cyls);
+        if (cyls.length() == 0) res.put("note", "The engine computer didn't report misfire counts. "
+            + "Some cars only report them over CAN, or only after a full drive cycle.");
+        return res;
     }
 }

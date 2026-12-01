@@ -78,10 +78,41 @@ class SimulatedE70:
             0x06: bytes([130]), 0x07: bytes([138]),
             0x08: bytes([126]), 0x09: bytes([131]),
             0x42: bytes([0x36, 0x6E]),  # 13.934 V
+            0x5C: bytes([int(min(105, 20 + t * 1.5) + 40)]),
+            0x46: bytes([58]),
+            0x2F: bytes([140]),
+            0x49: bytes([tp // 2]),
+            0x24: bytes([0x80, 0x00, 0x00, 0x00]),
+            0x28: bytes([0x7F, 0x00, 0x00, 0x00]),
+            0x15: bytes([140, 0xFF]),
+            0x19: bytes([150, 0xFF]),
+            0x1F: bytes([0, int(t) % 256]),
+            0x31: bytes([0x01, 0xF4]),
+            0x30: bytes([12]),
         }
+
+    def _support(self, base: int) -> bytes | None:
+        pids = set(self._values()) | {0x20, 0x40}
+        if base > 0x40:
+            return None
+        bits = 0
+        for p in pids:
+            if base < p <= base + 32:
+                bits |= 1 << (32 - (p - base))
+        return bits.to_bytes(4, "big")
+
+    # misfire counts per cylinder (cylinder 5 has a few)
+    MISFIRES = {1: (0, 0), 2: (0, 0), 3: (0, 1), 4: (0, 0), 5: (7, 4), 6: (0, 0), 7: (0, 0), 8: (1, 0)}
 
     def handle_obd(self, payload: bytes) -> list[bytes]:
         mode = payload[0]
+        if mode == 0x01 and len(payload) >= 2 and payload[1] in (0x00, 0x20, 0x40, 0x60):
+            v = self._support(payload[1])
+            return [bytes([0x41, payload[1]]) + v] if v else []
+        if mode == 0x06 and len(payload) >= 2 and 0xA2 <= payload[1] <= 0xA9:
+            recent, avg = self.MISFIRES[payload[1] - 0xA1]
+            rec = lambda tid, v: bytes([payload[1], tid, 0x24, v >> 8, v & 0xFF, 0, 0, 0xFF, 0xFF])  # noqa: E731
+            return [bytes([0x46]) + rec(0x0B, avg) + rec(0x0C, recent)]
         if mode == 0x01 and len(payload) >= 2:
             v = self._values().get(payload[1])
             return [bytes([0x41, payload[1]]) + v] if v else []

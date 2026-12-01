@@ -27,6 +27,7 @@ E70_MODULES: list[Module] = [
     Module(0x19, "VTG", "Transfer case (xDrive)"),
     Module(0x1C, "LDM", "Longitudinal dynamics management"),
     Module(0x29, "DSC", "Dynamic stability control / ABS"),
+    Module(0x2A, "EMF", "Electric parking brake"),
     Module(0x2E, "EDC", "Electronic damper control"),
     Module(0x38, "EHC", "Rear air suspension"),
     Module(0x40, "CAS", "Car access system"),

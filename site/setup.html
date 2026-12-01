@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Set up Wrenchlight</title>
+<link rel="icon" href="/icon.svg">
+<style>
+/* One column of numbered steps. Each step ticks itself off when the page detects it is done. */
+:root {
+  --bg: #f4f2ee; --panel: #ffffff; --ink: #1d1f22; --muted: #62666d; --line: #e2ded6;
+  --accent: #d9631e; --accent-ink: #ffffff; --ok: #2f8f5b; --bad: #c2412d;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15171a; --panel: #1e2125; --ink: #ecebe8; --muted: #9a9ea5; --line: #2e3238;
+    --accent: #f07a33; --accent-ink: #15171a; --ok: #4cc283; --bad: #ef6a55; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+.wrap { max-width: 680px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 18px; text-decoration: none; color: inherit; }
+.brand img { width: 36px; height: 36px; } .brand span { color: var(--accent); }
+h1 { font-size: clamp(26px, 5vw, 34px); line-height: 1.15; margin: 24px 0 6px; }
+.lede { color: var(--muted); margin: 0 0 24px; }
+.step { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 12px; }
+.step.locked { opacity: .55; }
+.step.done { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); }
+.head { display: flex; align-items: center; gap: 12px; }
+.num { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px;
+  background: var(--bg); border: 1px solid var(--line); }
+.done .num { background: var(--ok); border-color: var(--ok); color: #fff; }
+.head b { font-size: 17px; } .head small { display: block; color: var(--muted); font-size: 14px; }
+.body { margin: 12px 0 0 42px; }
+.done .body { display: none; }
+.locked .body { display: none; }
+input { font: 15px var(--mono); width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+.btn { display: inline-block; font: 600 15px/1 inherit; font-family: inherit; padding: 11px 16px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); text-decoration: none; cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.msg { min-height: 1.3em; margin: 8px 0 0; font-size: 14.5px; color: var(--muted); }
+.msg.bad { color: var(--bad); } .msg.ok { color: var(--ok); }
+ol { padding-left: 20px; margin: 8px 0 0; } li { margin: 6px 0; }
+.hint { color: var(--muted); font-size: 14px; }
+.spin { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-right: 8px; animation: p 1.2s infinite; }
+@keyframes p { 50% { opacity: .25; } }
+/* Pictures of the one-time warnings, drawn to look like the real dialog. */
+.shot { margin: 12px 0 4px; border: 1px solid var(--line); border-radius: 12px; padding: 14px; background: var(--bg); max-width: 360px; font-size: 13.5px; }
+.shot .t { font-weight: 700; margin-bottom: 6px; }
+.shot .b { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.shot .b span { flex: none; }
+.shot .b span { padding: 5px 12px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel); }
+.shot .b span.bin { background: #2f6fe4; border-color: #2f6fe4; color: #fff; opacity: .55; text-decoration: line-through; }
+.shot .b span.hl { outline: 3px solid var(--accent); outline-offset: 2px; font-weight: 700; }
+.shot .menu { display: inline-block; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 4px 0; min-width: 150px; }
+.shot .menu div { padding: 3px 12px; } .shot .menu .hl { background: var(--accent); color: var(--accent-ink); }
+code { font-family: var(--mono); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="brand" href="/"><img src="/icon.svg" alt=""> Wrench<span>light</span></a>
+  <h1>Set up Wrenchlight</h1>
+  <p class="lede" id="lede">Three steps. Each one ticks itself off when it's done. Do this at home, with internet.</p>
+
+  <div class="step" id="s1">
+    <div class="head"><div class="num">1</div><div><b>Your licence key</b><small id="s1sub">From the email Polar sent after you paid</small></div></div>
+    <div class="body">
+      <input id="key" placeholder="WRENCH-…" autocomplete="off" spellcheck="false">
+      <div class="row"><button class="btn primary" id="check">Check my key</button>
+        <a class="btn" href="https://buy.polar.sh/polar_cl_JcQhNTosU0MEFBA8BPvrAFzjnFg9h2DcmGzat4MRNe4">I don't have one yet: buy (€49)</a></div>
+      <p class="msg" id="m1"></p>
+    </div>
+  </div>
+
+  <div class="step locked" id="s2">
+    <div class="head"><div class="num">2</div><div><b id="s2title">Install Wrenchlight</b><small id="s2sub">One download, one time</small></div></div>
+    <div class="body" id="s2body"></div>
+  </div>
+
+  <div class="step locked" id="s3">
+    <div class="head"><div class="num">3</div><div><b>Open and activate</b><small>Your key is passed to the app for you</small></div></div>
+    <div class="body" id="s3body"></div>
+  </div>
+
+  <p class="hint" style="margin-top:22px">In the car: plug in the THOR adapter, turn the ignition on, and open Wrenchlight. It walks you through joining the adapter's WiFi.</p>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const ua = navigator.userAgent;
+const device = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios"
+  : /Android/.test(ua) ? "android" : /Macintosh|Mac OS X/.test(ua) ? "mac" : "other";
+const LOCAL = "http://127.0.0.1:8765";
+let key = "";
+try { key = localStorage.getItem("wl-key") || ""; } catch (e) {}
+
+function mark(id, state) { const s = $(id); s.classList.toggle("done", state === "done"); s.classList.toggle("locked", state === "locked"); }
+
+async function checkKey() {
+  const k = $("#key").value.trim();
+  const m = $("#m1"); m.className = "msg"; m.textContent = "Checking…";
+  try {
+    const r = await fetch("/api/check", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({key: k})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Couldn't check the key. Try again.");
+    key = k; try { localStorage.setItem("wl-key", k); } catch (e) {}
+    $("#s1sub").textContent = "Bought ✓ " + (j.email ? "· " + j.email : "") + (j.limit ? " · works on " + j.limit + " devices" : "");
+    mark("#s1", "done"); unlock();
+  } catch (e) { m.className = "msg bad"; m.textContent = e.message; }
+}
+$("#check").onclick = checkKey;
+$("#key").addEventListener("keydown", e => { if (e.key === "Enter") checkKey(); });
+
+// Apple silicon or Intel? Chrome can say; otherwise the graphics chip gives it away. Unknown means Apple silicon.
+async function macArch() {
+  try { const v = await navigator.userAgentData?.getHighEntropyValues(["architecture"]); if (v?.architecture) return v.architecture === "x86" ? "x86_64" : "arm64"; } catch (e) {}
+  try { const gl = document.createElement("canvas").getContext("webgl"); const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
+    const r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ""; if (/Intel|AMD|Radeon|NVIDIA/i.test(r)) return "x86_64"; } catch (e) {}
+  return "arm64";
+}
+const macZip = arch => "/downloads/wrenchlight-mac-{{VER}}-" + arch + ".zip";
+
+const gatekeeper = `<p class="hint">The first time, macOS stops it because Wrenchlight isn't from the App Store:</p>
+  <div class="shot"><div class="t">"Wrenchlight" Not Opened</div><div>Apple could not verify "Wrenchlight" is free of malware…</div>
+  <div class="b"><span class="hl">Done</span><span class="bin">Move to Bin</span></div></div>
+  <ol start="3"><li>Click <b>Done</b>. Not the blue <b>Move to Bin</b> button, which deletes the app.</li>
+  <li><a href="x-apple.systempreferences:com.apple.preference.security?Security"><b>Open Privacy &amp; Security</b></a> (or System Settings, then Privacy &amp; Security) and scroll to the bottom. Click <b>Open Anyway</b>:</li></ol>
+  <div class="shot"><div>"Wrenchlight" was blocked to protect your Mac.</div><div class="b"><span class="hl">Open Anyway</span></div></div>
+  <ol start="5"><li>Type your Mac password if asked, then click <b>Open Anyway</b> once more.</li></ol>
+  <p class="hint">macOS remembers, so this only happens the first time.</p>`;
+
+function unlock() {
+  mark("#s2", "open"); mark("#s3", "locked");
+  if (device === "mac") {
+    $("#s2body").innerHTML = `<a class="btn primary" id="macDl" href="${macZip("arm64")}">Download for Mac</a>
+      <p class="hint" id="macOther"></p>
+      <ol><li>Open the download. It unzips into <b>Wrenchlight</b> in your Downloads folder.</li>
+      <li>Double-click <b>Wrenchlight</b>.</li></ol>${gatekeeper}
+      <p class="msg" id="m2"><span class="spin"></span>Waiting for Wrenchlight to start on this Mac…</p>
+      <p class="hint">If your browser asks to let this site <b>access apps and services on this device</b>, click <b>Allow</b>. That's how this page sees that Wrenchlight is running.</p>`;
+    macArch().then(arch => {
+      const other = arch === "arm64" ? "x86_64" : "arm64";
+      $("#macDl").href = macZip(arch);
+      $("#macDl").textContent = arch === "arm64" ? "Download for Mac (Apple silicon)" : "Download for Mac (Intel)";
+      $("#macOther").innerHTML = `Not sure? Apple menu → About This Mac. If it says <b>${other === "x86_64" ? "Intel" : "Apple M1, M2, M3…"}</b>, <a href="${macZip(other)}">download this one instead</a>.`;
+    });
+    watchMac();
+  } else if (device === "android") {
+    $("#s2title").textContent = "Install the Android app";
+    $("#s2body").innerHTML = `<a class="btn primary" href="/downloads/wrenchlight-android-{{VER}}.apk">Download the app</a>
+      <ol><li>Open the downloaded file. If Android says it can't install apps from this source, tap <b>Settings</b>, turn on <b>Allow from this source</b>, and go back.</li>
+      <li>Tap <b>Install</b>. If Play Protect warns about an unknown app, tap <b>Install anyway</b>.</li></ol>
+      <div class="row"><button class="btn" id="installed">It's installed</button></div>`;
+    $("#installed").onclick = () => { $("#s2sub").textContent = "Installed ✓"; mark("#s2", "done"); showOpen(); };
+  } else if (device === "ios") {
+    $("#s2title").textContent = "Use a Mac or Android to run it";
+    $("#s2body").innerHTML = `<p>iPhone and iPad can't talk to the THOR adapter themselves. Open this page on your <b>Mac</b> or <b>Android head unit</b> and set it up there.</p>`;
+  } else {
+    $("#s2title").textContent = "Use a Mac or Android to run it";
+    $("#s2body").innerHTML = `<p>Wrenchlight runs on a <b>Mac</b> or an <b>Android</b> device, such as a head unit. Open this page there.</p>`;
+  }
+}
+
+async function hello() {
+  try { const r = await fetch(LOCAL + "/api/hello", {cache: "no-store"}); return r.ok ? await r.json() : null; } catch (e) { return null; }
+}
+
+let watching = false;
+async function watchMac() {
+  if (watching) return; watching = true;
+  // Show the Open button after a short while even if this browser won't let the page see the app.
+  const fallback = setTimeout(() => showOpen(true), 15000);
+  for (;;) {
+    const h = await hello();
+    if (h && h.app === "wrenchlight") {
+      clearTimeout(fallback);
+      $("#s2sub").textContent = "Installed and running ✓ (version " + h.version + ")";
+      mark("#s2", "done"); showOpen(false, h.licensed); return;
+    }
+    await new Promise(r => setTimeout(r, 2000));
+  }
+}
+
+function showOpen(unsure, already) {
+  mark("#s3", "open");
+  if (device === "android") {
+    const fallback = encodeURIComponent(location.origin + "/downloads/wrenchlight-android-{{VER}}.apk");
+    const href = `intent://open?key=${encodeURIComponent(key)}#Intent;scheme=wrenchlight;package=app.wrenchlight;S.browser_fallback_url=${fallback};end`;
+    $("#s3body").innerHTML = `<a class="btn primary" href="${href}">Open Wrenchlight</a>
+      <p class="hint">The app opens and activates your key by itself. You'll see "Licence activated".</p>`;
+    return;
+  }
+  const href = LOCAL + "/#key=" + encodeURIComponent(key);
+  $("#s3body").innerHTML = already
+    ? `<a class="btn primary" href="${LOCAL}/">Open Wrenchlight</a><p class="hint">This Mac is already activated. You're all set.</p>`
+    : `<a class="btn primary" href="${href}">Open and activate</a>
+       <p class="hint">${unsure ? "Started Wrenchlight? Click this. If the page doesn't open, double-click <b>Wrenchlight</b> in Downloads again first." : "Wrenchlight opens and activates your key by itself. You'll see \"Licence activated\"."}</p>`;
+}
+
+if (key) { $("#key").value = key; checkKey(); }
+</script>
+</body>
+</html>

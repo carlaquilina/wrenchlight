@@ -1,0 +1,89 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Mac app tests (simulated car)
+        run: python -m unittest tests.test_all -v
+      - name: Licence API tests (fake Polar)
+        run: node site/test-api.js
+      - name: Android engine tests (simulated car)
+        run: android/test-engine.sh
+      - name: Build APK (throwaway signing key, for testing only)
+        run: android/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wrenchlight-apk
+          path: android/build/Wrenchlight.apk
+
+  mac-app:
+    strategy:
+      matrix:
+        os: [macos-15, macos-15-intel]   # Apple silicon and Intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Wrenchlight.app
+        run: packaging/mac/build.sh
+      - name: Bundled engine can reach the licence server over HTTPS
+        run: dist/mac/Wrenchlight.app/Contents/MacOS/engine/wrenchlight-engine --check-online
+      - name: Smoke test (the native app starts its engine, which answers and serves the screens)
+        run: |
+          dist/mac/Wrenchlight.app/Contents/MacOS/Wrenchlight &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/hello && break; sleep 1; done
+          curl -sf http://127.0.0.1:8765/ | grep -q Wrenchlight
+          sleep 6
+          screencapture -x dist/mac/screenshot-window.png || true
+          kill %1 || true
+      - name: Self-update test (an installed copy finds a signed newer build, swaps itself and relaunches)
+        run: |
+          set -x
+          pkill -f Wrenchlight || true; sleep 2
+          T=$RUNNER_TEMP/upd; mkdir -p $T/apps $T/new $T/www
+          cp -R dist/mac/Wrenchlight.app $T/apps/
+          cp -R dist/mac/Wrenchlight.app $T/new/
+          plutil -replace CFBundleShortVersionString -string 9.9.9 $T/new/Wrenchlight.app/Contents/Info.plist
+          codesign --force --deep --sign - $T/new/Wrenchlight.app
+          (cd $T/new && ditto -c -k --keepParent Wrenchlight.app $T/www/new.zip)
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $T/key.pem
+          PUB=$(openssl rsa -in $T/key.pem -RSAPublicKey_out -outform DER | base64 | tr -d '\n')
+          SHA=$(shasum -a 256 $T/www/new.zip | cut -d' ' -f1)
+          ARCH=$(uname -m)
+          printf '{"version": "9.9.9", "mac": {"%s": {"url": "http://127.0.0.1:8099/new.zip", "sha256": "%s"}}}' "$ARCH" "$SHA" > $T/www/latest.json
+          openssl dgst -sha256 -sign $T/key.pem $T/www/latest.json | base64 > $T/www/latest.json.sig
+          nohup python3 -m http.server 8099 --bind 127.0.0.1 --directory $T/www > $T/http.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf -o /dev/null http://127.0.0.1:8099/latest.json && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:8099/latest.json
+          WL_UPDATE_URL=http://127.0.0.1:8099/latest.json WL_UPDATE_PUBKEY="$PUB" $T/apps/Wrenchlight.app/Contents/MacOS/Wrenchlight &
+          for i in $(seq 1 60); do
+            V=$(plutil -extract CFBundleShortVersionString raw $T/apps/Wrenchlight.app/Contents/Info.plist 2>/dev/null || true)
+            [ "$V" = "9.9.9" ] && break; sleep 1
+          done
+          echo "installed version: $V"
+          log show --last 3m --style compact --predicate 'eventMessage CONTAINS "Wrenchlight update"' | tail -30 || true
+          cat $T/http.log || true
+          test "$V" = "9.9.9"
+          sleep 5
+          pgrep -fl "$T/apps/Wrenchlight.app/Contents/MacOS/Wrenchlight"
+          pkill -f Wrenchlight || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wrenchlight-mac-${{ matrix.os }}
+          path: |
+            dist/mac/*.zip
+            dist/mac/*.png

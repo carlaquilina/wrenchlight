@@ -57,7 +57,17 @@ public final class Probe {
         lines.add("Wrenchlight adapter probe  " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(new Date()));
         JSONArray found = new JSONArray();
         JSONObject best = null;
+        // Find open ports in parallel first, so a wrong WiFi fails in about a second, not half a minute.
+        final java.util.Set<String> openSet = java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+        java.util.concurrent.ExecutorService ex = java.util.concurrent.Executors.newFixedThreadPool(32);
+        for (final String host : hosts) for (final int port : ports) ex.submit(new Runnable() { public void run() {
+            Socket t = open(host, port, 800);
+            if (t != null) { openSet.add(host + ":" + port); try { t.close(); } catch (IOException ignored) {} }
+        }});
+        ex.shutdown();
+        try { ex.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
         for (String host : hosts) for (int port : ports) {
+            if (!openSet.contains(host + ":" + port)) continue;
             Socket s = open(host, port, 800);
             if (s == null) continue;
             note(lines, log, "OPEN " + host + ":" + port);

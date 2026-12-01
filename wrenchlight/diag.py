@@ -36,6 +36,7 @@ def _printable(b: bytes) -> str:
 
 class Diagnostics:
     def __init__(self, link: Link) -> None:
+        self._supported: set[int] | None = None
         self.link = link
 
     def identify(self, address: int, timeout: float = 0.6) -> dict | None:
@@ -80,10 +81,29 @@ class Diagnostics:
     def obd_faults(self) -> list[dict]:
         return [f.to_dict() for f in dtc.parse_obd_mode03(self.link.obd(bytes([0x03]), 1.5))]
 
-    def live(self, keys: list[str] | None = None) -> list[dict]:
+    def supported_pids(self) -> set[int] | None:
+        """PIDs the engine computer says it supports, or None if it won't say."""
+        if self._supported is None:
+            found: set[int] = set()
+            for base in livedata.SUPPORT_PIDS:
+                if base and base not in found:
+                    break
+                try:
+                    for payload in self.link.obd(bytes([0x01, base]), 0.8):
+                        found |= livedata.parse_support(payload)
+                except TimeoutError:
+                    break
+            self._supported = found or set()
+        return self._supported or None
+
+    def live(self, keys: list[str] | None = None, everything: bool = False) -> list[dict]:
         out = []
+        supported = self.supported_pids()
+        wanted = keys or (None if everything else livedata.DEFAULT_KEYS)
         for p in livedata.PIDS:
-            if keys and p.key not in keys:
+            if wanted and p.key not in wanted:
+                continue
+            if supported is not None and p.pid not in supported:
                 continue
             value = None
             try:
@@ -97,3 +117,26 @@ class Diagnostics:
             out.append({"key": p.key, "name": p.name, "unit": p.unit, "value": value,
                         "lo": p.lo, "hi": p.hi})
         return out
+
+    def misfires(self) -> dict:
+        """Per-cylinder misfire counts from the engine computer's misfire monitor (OBD Mode 06)."""
+        cyls = []
+        for mid, cyl in livedata.MISFIRE_MIDS.items():
+            recent = avg = None
+            try:
+                for payload in self.link.obd(bytes([0x06, mid]), 1.0):
+                    for m, tid, val in livedata.parse_mode06(payload):
+                        if m != mid:
+                            continue
+                        if tid == livedata.TID_RECENT:
+                            recent = val
+                        elif tid == livedata.TID_EWMA:
+                            avg = val
+            except TimeoutError:
+                pass
+            if recent is not None or avg is not None:
+                cyls.append({"cylinder": cyl, "recent": recent, "average": avg})
+        if not cyls:
+            return {"cylinders": [], "note": "The engine computer didn't report misfire counts. "
+                    "Some cars only report them over CAN, or only after a full drive cycle."}
+        return {"cylinders": cyls}

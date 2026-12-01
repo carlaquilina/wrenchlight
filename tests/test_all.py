@@ -5,6 +5,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -67,6 +68,165 @@ class GuardTests(unittest.TestCase):
             link.obd(bytes([0x04]))
 
 
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        from wrenchlight import service
+        self.service = service
+        self.tmp = tempfile.mkdtemp()
+        self.link = SimLink()
+        self.runner = service.Runner(Diagnostics(self.link), backup_dir=self.tmp)
+
+    def test_permit_is_narrow_and_flashing_never_allowed(self):
+        self.assertEqual(self.link.kwp(0x12, b"\x14\xff\xff", permit=frozenset({0x14}))[0], 0x54)
+        with self.assertRaises(GuardError):
+            self.link.kwp(0x12, b"\x2e\x00", permit=frozenset({0x14}))
+        with self.assertRaises(GuardError):
+            self.link.kwp(0x12, b"\x34\x00", permit=frozenset({0x34}))
+
+    def test_needs_check_and_confirmation(self):
+        with self.assertRaisesRegex(self.service.ServiceError, "check first"):
+            self.runner.run("clear-all-faults", "clear-all-faults")
+        self.assertTrue(self.runner.check("clear-all-faults")["ok"])
+        with self.assertRaisesRegex(self.service.ServiceError, "confirmation"):
+            self.runner.run("clear-all-faults", "yes")
+
+    def test_clear_all_with_backup(self):
+        diag = self.runner.diag
+        self.assertTrue(diag.read_faults(0x12))
+        self.runner.check("clear-all-faults")
+        r = self.runner.run("clear-all-faults", "clear-all-faults")
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(diag.read_faults(0x12), [])
+        self.assertTrue(os.path.exists(r["backup"]))
+        with self.assertRaisesRegex(self.service.ServiceError, "check first"):
+            self.runner.run("clear-all-faults", "clear-all-faults")  # each run needs a new check
+
+    def test_demo_catalogue_matches(self):
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "demo", "mock-api.js")).read()
+        line = next(x for x in src.splitlines() if x.strip().startswith("const SERVICE = "))
+        demo = json.loads(line.strip()[len("const SERVICE = "):].rstrip(";"))
+        self.assertEqual(demo, [f.to_dict() for f in self.service.FUNCTIONS],
+                         "demo/mock-api.js SERVICE is stale; regenerate it from wrenchlight/service.py")
+
+    def test_demo_readings_match(self):
+        from wrenchlight import bmwjobs
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "demo", "mock-api.js")).read()
+        line = next(x for x in src.splitlines() if x.strip().startswith("const READINGS = "))
+        self.assertEqual(json.loads(line.strip()[len("const READINGS = "):].rstrip(";")), bmwjobs.readings())
+
+    def test_approved_reads_only_read(self):
+        from wrenchlight import bmwjobs
+        self.assertTrue(bmwjobs.APPROVED_READS)
+        for k in bmwjobs.APPROVED_READS:
+            self.assertEqual(bmwjobs.BY_KEY[k].request[0], 0x22, k)
+        self.assertNotIn("dme-battery-register", bmwjobs.APPROVED_READS)
+        with tempfile.TemporaryDirectory() as d:
+            r = bmwjobs.run_read(self.runner.diag.link, "dme-battery-pm1", d)  # simulator: synthetic
+            self.assertIn("ok", r)
+            self.assertEqual(len(os.listdir(d)), 1)
+        with self.assertRaises(bmwjobs.ReadError):
+            bmwjobs.run_read(self.runner.diag.link, "dme-battery-register")
+
+    def test_unproven_never_runs(self):
+        import dataclasses
+        f = dataclasses.replace(self.service.BY_KEY["clear-all-faults"], key="t", status="unproven")
+        self.service.BY_KEY["t"] = f
+        try:
+            self.runner.check("t")
+            with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+                self.runner.run("t", "t")
+        finally:
+            del self.service.BY_KEY["t"]
+
+    def test_planned_functions_refuse(self):
+        self.runner.check("cbs-reset-oil")
+        with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+            self.runner.run("cbs-reset-oil", "cbs-reset-oil")
+
+
+class EvidenceTests(unittest.TestCase):
+    """Framing, reply matching and the job table in bmwjobs.py.
+
+    Fixture provenance: M3C = Tool32 _TEL_AUFTRAG published for an MSS60 DME (forums.m3cutters.co.uk
+    thread 240363; a different DME, and Tool32 shows no checksum). Everything else here is synthetic."""
+
+    def test_header_matches_tool32_capture(self):
+        # M3C: "8A 12 F1 31 30 00 00 00 10 00 00 00 00" (no checksum shown by Tool32)
+        payload = bytes.fromhex("31 30 00 00 00 10 00 00 00 00")
+        frame = tg.encode(0x12, payload)
+        self.assertEqual(frame[:-1], bytes.fromhex("8A 12 F1 31 30 00 00 00 10 00 00 00 00"))
+        self.assertEqual(frame[-1], sum(frame[:-1]) & 0xFF)  # derived, not captured
+
+    def test_sixteen_bit_length_form(self):  # synthetic
+        data = bytes(range(70)) * 5  # 350 bytes
+        body = bytes([0x80, 0xF1, 0x12, 0x00, 350 >> 8, 350 & 0xFF]) + data
+        frame = body + bytes([tg.checksum(body)])
+        t, used = tg.decode(frame + b"\x99")
+        self.assertEqual((t.target, t.source, t.data, used), (0xF1, 0x12, data, len(frame)))
+        self.assertEqual(tg.decode(frame[:5]), (None, 0))
+
+    def test_answers(self):
+        from wrenchlight.links import answers
+        self.assertTrue(answers(bytes.fromhex("62 40 22 01"), 0x22))
+        self.assertTrue(answers(bytes.fromhex("7F 22 31"), 0x22))
+        self.assertFalse(answers(bytes.fromhex("5A 80 01"), 0x22))  # late ident reply
+        self.assertFalse(answers(bytes.fromhex("7F 1A 11"), 0x22))
+        self.assertFalse(answers(b"", 0x22))
+
+    def test_stray_reply_is_skipped(self):  # synthetic exchange
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+
+        def serve():
+            c, _ = srv.accept()
+            c.recv(64)
+            c.sendall(tg.encode(tg.TESTER, bytes.fromhex("5A 80 01 02"), 0x12)  # stale answer
+                      + tg.encode(0x13, bytes.fromhex("62 40 22 09"), 0x12)       # not for the tester
+                      + tg.encode(tg.TESTER, bytes.fromhex("62 40 22 07"), 0x12))
+            c.recv(64)
+            c.close()
+        threading.Thread(target=serve, daemon=True).start()
+        link = BmwFastTcpLink("127.0.0.1", port)
+        try:
+            self.assertEqual(link.kwp(0x12, bytes.fromhex("22 40 22"), 2.0), bytes.fromhex("62 40 22 07"))
+        finally:
+            link.close()
+            srv.close()
+
+    def test_read_data(self):
+        from wrenchlight import bmwjobs
+        req = bytes.fromhex("22 00 01")
+        self.assertEqual(bmwjobs.read_data(req, bytes.fromhex("62 00 01 0B B8")), bytes.fromhex("0B B8"))
+        with self.assertRaisesRegex(bmwjobs.ReadError, "NRC 31"):
+            bmwjobs.read_data(req, bytes.fromhex("7F 22 31"))
+        with self.assertRaisesRegex(bmwjobs.ReadError, "identifier 0014"):
+            bmwjobs.read_data(req, bytes.fromhex("62 00 14 00 00"))
+
+    def test_job_table(self):
+        from wrenchlight import bmwjobs, service
+        labels = {bmwjobs.CAPTURED_TARGET, bmwjobs.REAL_OTHER, bmwjobs.SGBD_DERIVED, bmwjobs.SIMULATOR, bmwjobs.NO_SOURCE}
+        for j in bmwjobs.JOBS:
+            self.assertIn(j.evidence, labels, j.key)
+            self.assertTrue(j.source, j.key)
+            if j.request is None:
+                self.assertNotEqual(j.evidence, bmwjobs.CAPTURED_TARGET, j.key)
+        # Nothing captured on the E70 yet, so nothing that writes may be runnable.
+        reg = bmwjobs.BY_KEY["dme-battery-register"]
+        self.assertFalse(reg.read_only)
+        self.assertEqual(reg.request, bytes.fromhex("31 30 00 10 00"))  # BMWDB n62_tue2 '0x3130001000'
+        self.assertEqual(service.BY_KEY["battery-register"].status, "planned")
+        for f in service.FUNCTIONS:
+            if f.status == "ready":
+                self.assertEqual(f.key, "clear-all-faults")
+        # EMF and FRM addresses agree with the module list
+        from wrenchlight import modules
+        self.assertEqual(modules.BY_ADDRESS[bmwjobs.EMF].short, "EMF")
+        self.assertEqual(modules.BY_ADDRESS[bmwjobs.FRM].short, "FRM")
+        self.assertEqual(service.BY_KEY["emf-values"].module, 0x2A)
+
+
 class FlowMixin:
     def run_flow(self, link):
         d = Diagnostics(link)
@@ -127,9 +287,213 @@ class ProbeTests(unittest.TestCase):
             self.assertTrue(os.path.exists(r["report"]))
 
 
+def _prime(bits):
+    import random
+    while True:
+        n = random.getrandbits(bits) | (1 << (bits - 1)) | 1
+        if all(pow(a, n - 1, n) == 1 for a in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)):
+            return n
+
+
+class TestSigner:
+    """A throwaway RSA key that signs passes exactly like the site does."""
+
+    def __init__(self):
+        e = 65537
+        while True:
+            p, q = _prime(512), _prime(512)
+            phi = (p - 1) * (q - 1)
+            if p != q and phi % e:
+                break
+        self.n, self.e, self.d = p * q, e, pow(e, -1, phi)
+
+    def sign_pass(self, payload):
+        import base64
+        import hashlib
+        from wrenchlight import licence as L
+        b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+        head = b64(json.dumps(payload).encode())
+        k = (self.n.bit_length() + 7) // 8
+        t = L._SHA256_PREFIX + hashlib.sha256(head.encode()).digest()
+        em = b"\x00\x01" + b"\xff" * (k - len(t) - 3) + b"\x00" + t
+        sig = pow(int.from_bytes(em, "big"), self.d, self.n).to_bytes(k, "big")
+        return head + "." + b64(sig)
+
+
+class GuideTests(unittest.TestCase):
+    def _state(self):
+        from wrenchlight.server import State
+        return State()
+
+    def test_no_adapter(self):
+        from wrenchlight import guide
+        with tempfile.TemporaryDirectory() as d:
+            r = guide.auto_connect(self._state(), settings_path=os.path.join(d, "s.json"),
+                                   probe_fn=lambda: {"found": [], "best": None, "report": "x"})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["steps"][0]["state"], "fail")
+        self.assertIn("WiFi", r["steps"][0]["msg"])
+
+    def test_connects_then_remembers(self):
+        from wrenchlight import guide
+        from wrenchlight.simulator import SimulatedE70
+        port = free_port()
+        srv = SimServer(port, "elm327")
+        srv.start_background()
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                sp = os.path.join(d, "s.json")
+                st = self._state()
+                best = {"kind": "elm327", "host": "127.0.0.1", "port": port}
+                r = guide.auto_connect(st, settings_path=sp, probe_fn=lambda: {"found": [best], "best": best, "report": "x"})
+                self.assertTrue(r["ok"], r)
+                self.assertEqual([x["state"] for x in r["steps"]], ["done"] * 3)
+                st.disconnect()
+
+                def no_probe():
+                    raise AssertionError("should use the saved settings")
+                self.assertTrue(guide.auto_connect(st, settings_path=sp, probe_fn=no_probe)["ok"])
+                st.disconnect()
+                # ignition off: the adapter answers but no module does
+                srv.car.ecus.clear()
+                r = guide.auto_connect(st, settings_path=sp, probe_fn=no_probe)
+                self.assertFalse(r["ok"])
+                self.assertEqual(r["steps"][2]["state"], "fail")
+                self.assertIn("ignition", r["steps"][2]["msg"])
+        finally:
+            srv.shutdown()
+
+
+class LiveDataTests(unittest.TestCase):
+    def test_support_bitmap(self):
+        from wrenchlight import livedata
+        self.assertEqual(livedata.parse_support(bytes([0x41, 0x00, 0x80, 0x00, 0x00, 0x01])), {0x01, 0x20})
+
+    def test_supported_only_and_misfires(self):
+        d = Diagnostics(SimLink())
+        keys = {v["key"] for v in d.live(everything=True)}
+        self.assertIn("oil", keys)
+        self.assertNotIn("cat_b1", keys)  # the simulated car doesn't report catalyst temps
+        self.assertEqual({v["key"] for v in d.live()} - set(__import__("wrenchlight.livedata").livedata.DEFAULT_KEYS), set())
+        m = {c["cylinder"]: c for c in d.misfires()["cylinders"]}
+        self.assertEqual(len(m), 8)
+        self.assertEqual((m[5]["recent"], m[5]["average"]), (7, 4))
+
+    def test_misfires_over_elm(self):
+        srv = SimServer(free_port(), "elm327")
+        srv.start_background()
+        link = ElmTcpLink("127.0.0.1", srv.server_address[1])
+        try:
+            m = {c["cylinder"]: c for c in Diagnostics(link).misfires()["cylinders"]}
+            self.assertEqual(m[5]["recent"], 7)
+        finally:
+            link.close()
+            srv.shutdown()
+
+    def test_descriptions(self):
+        self.assertIn("misfire", dtc.SAE_GENERIC["P0305"].lower())
+
+
+class LicenceTests(unittest.TestCase):
+    def setUp(self):
+        import hashlib
+        import time
+        from wrenchlight import licence as L
+        self.L, self.s = L, TestSigner()
+        self.key, self.dev = "ABCD1234-EFGH-5678", "0123456789abcdef0123456789abcdef"
+        self.kh = hashlib.sha256(self.key.encode()).hexdigest()[:32]
+        self.now = time.time()
+        self._n = L.PUB_N
+        L.PUB_N = self.s.n
+        L.rsa_verify.__defaults__ = (self.s.n, 65537)
+
+    def tearDown(self):
+        self.L.PUB_N = self._n
+        self.L.rsa_verify.__defaults__ = (self._n, 65537)
+
+    def make(self, **kw):
+        p = {"v": 1, "k": self.kh, "d": self.dev, "i": "inst", "e": "", "iat": self.now, "exp": self.now + 1000}
+        p.update(kw)
+        return self.s.sign_pass(p)
+
+    def test_good_pass(self):
+        self.assertEqual(self.L.check_pass(self.make(), self.dev, self.key)["i"], "inst")
+
+    def test_rejects(self):
+        L = self.L
+        bad = [
+            (self.make(), "f" * 32, self.key),             # another device
+            (self.make(), self.dev, "OTHER-KEY-0000"),     # another key
+            (self.make(exp=self.now - 1), self.dev, self.key),  # expired
+            ("garbage", self.dev, self.key),               # damaged
+        ]
+        tok = self.make()
+        head, sig = tok.split(".")
+        forged_head = head[:-2] + ("AA" if head[-2:] != "AA" else "BB")
+        bad.append((forged_head + "." + sig, self.dev, self.key))  # edited payload
+        for tok, dev, key in bad:
+            with self.assertRaises(L.LicenceError):
+                L.check_pass(tok, dev, key)
+
+    def test_licence_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            lic = self.L.Licence(os.path.join(d, "licence.json"))
+            self.assertFalse(lic.licensed)
+            lic.device = self.dev
+            lic.data = {"key": self.key, "instance": "inst", "pass": self.make()}
+            self.assertTrue(lic.licensed)
+            self.assertEqual(lic.status()["key_hint"], "…5678")
+
+
+class _Licensed:
+    licensed = True
+
+
 class ServerTests(unittest.TestCase):
+    def test_unlicensed(self):
+        from wrenchlight import server
+        with tempfile.TemporaryDirectory() as d:
+            server.LICENCE = server.Licence(os.path.join(d, "licence.json"))
+            port = free_port()
+            httpd = server.serve(port)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            base = "http://127.0.0.1:%d" % port
+            try:
+                with urllib.request.urlopen(base + "/api/licence") as r:
+                    self.assertFalse(json.loads(r.read())["licensed"])
+                for path in ("/api/status", "/api/live"):
+                    with self.assertRaises(urllib.error.HTTPError) as cm:
+                        urllib.request.urlopen(base + path)
+                    self.assertEqual(cm.exception.code, 402)
+                req = urllib.request.Request(base + "/api/connect", data=b'{"mode":"simulator"}',
+                                             headers={"Content-Type": "application/json"})
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(req)
+                self.assertEqual(cm.exception.code, 402)
+                # the website may only ask whether the app is running
+                req = urllib.request.Request(base + "/api/hello", headers={"Origin": "https://wrenchlight.tekwagon.com"})
+                with urllib.request.urlopen(req) as r:
+                    self.assertEqual(r.headers["Access-Control-Allow-Origin"], "https://wrenchlight.tekwagon.com")
+                    self.assertEqual(json.loads(r.read())["app"], "wrenchlight")
+                # other websites, plain-text form posts and rebinding tricks are refused
+                for path, data, hdrs in [
+                    ("/api/licence", None, {"Origin": "https://evil.example"}),
+                    ("/api/clear", b'{"addr":"12","confirm":"CLEAR"}', {"Content-Type": "text/plain"}),
+                    ("/api/clear", b'{"addr":"12","confirm":"CLEAR"}', {"Content-Type": "application/json", "Origin": "https://wrenchlight.tekwagon.com"}),
+                    ("/api/hello", None, {"Host": "attacker.example:%d" % port}),
+                ]:
+                    with self.assertRaises(urllib.error.HTTPError) as cm:
+                        urllib.request.urlopen(urllib.request.Request(base + path, data=data, headers=hdrs))
+                    self.assertEqual(cm.exception.code, 403, path)
+            finally:
+                httpd.shutdown()
+                server.LICENCE = None
+
     def test_api(self):
+        from wrenchlight import server
         from wrenchlight.server import serve
+        server.LICENCE = _Licensed()
+        self.addCleanup(setattr, server, "LICENCE", None)
         port = free_port()
         httpd = serve(port)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
@@ -152,6 +516,103 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(call("/api/faults?addr=12")[1]["faults"], [])
         self.assertEqual(call("/api/live")[0], 200)
         httpd.shutdown()
+
+
+class ShareTests(unittest.TestCase):
+    """Viewing from an iPad or phone on the same WiFi, behind a PIN."""
+
+    def test_pin_and_cookie(self):
+        from wrenchlight import server, share
+        server.LICENCE = _Licensed()
+        self.addCleanup(setattr, server, "LICENCE", None)
+        port = free_port()
+        sh = share.Share()
+        sh.start(server.RemoteHandler, port)
+        old, share.SHARE = share.SHARE, sh
+        self.addCleanup(setattr, share, "SHARE", old)
+        self.addCleanup(sh.stop)
+        base = "http://127.0.0.1:%d" % port
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        opener = urllib.request.build_opener(NoRedirect)
+
+        def get(path, cookie=None, hdrs=None):
+            h = dict(hdrs or {})
+            if cookie:
+                h["Cookie"] = cookie
+            try:
+                with opener.open(urllib.request.Request(base + path, headers=h)) as r:
+                    return r.status, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.read()
+
+        def pin(value):
+            req = urllib.request.Request(base + "/view/pin", data=("pin=%s" % value).encode())
+            try:
+                with opener.open(req) as r:
+                    return r.status, r.headers, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.headers, e.read()
+
+        st = sh.status()
+        self.assertTrue(st["on"])
+        self.assertEqual(len(st["pin"]), 6)
+        # without the PIN, every page is the PIN page and the API stays shut
+        code, body = get("/api/status")
+        self.assertIn(b"6-digit PIN", body)
+        code, _, body = pin("000000" if st["pin"] != "000000" else "111111")
+        self.assertIn(b"PIN isn", body)
+        code, headers, _ = pin(st["pin"])
+        self.assertEqual(code, 303)
+        cookie = headers["Set-Cookie"].split(";")[0]
+        self.assertIn("HttpOnly", headers["Set-Cookie"])
+        code, body = get("/api/status", cookie)
+        self.assertEqual(code, 200)
+        self.assertIn("connected", json.loads(body))
+        self.assertIn(b"Wrenchlight", get("/", cookie)[1])
+        # viewers cannot switch sharing, see the PIN or touch the licence
+        self.assertEqual(get("/api/share", cookie)[0], 403)
+        # a name instead of an IP address (DNS rebinding) is refused
+        self.assertEqual(get("/api/status", cookie, {"Host": "evil.example:%d" % port})[0], 403)
+        # a made-up cookie gets the PIN page
+        self.assertIn(b"6-digit PIN", get("/api/status", "wl_view=guess")[1])
+
+    def test_lockout(self):
+        from wrenchlight import share
+        sh = share.Share()
+        sh.pin, sh.httpd = "123456", object()  # pretend it is on
+        for _ in range(5):
+            self.assertIsNone(sh.try_pin("999999"))
+        self.assertIsNone(sh.try_pin("123456"))  # locked for a minute even with the right PIN
+        sh.locked_until = 0
+        self.assertTrue(sh.try_pin("123456"))
+        sh.httpd = None
+
+    def test_share_switch(self):
+        from wrenchlight import server, share
+        server.LICENCE = _Licensed()
+        self.addCleanup(setattr, server, "LICENCE", None)
+        old_port = share.PORT
+        share.PORT = free_port()
+        self.addCleanup(setattr, share, "PORT", old_port)
+        port = free_port()
+        httpd = server.serve(port)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        self.addCleanup(share.SHARE.stop)
+
+        def post(body):
+            req = urllib.request.Request("http://127.0.0.1:%d/api/share" % port, data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req) as r:
+                return json.loads(r.read())
+        on = post({"on": True})
+        self.assertTrue(on["on"])
+        self.assertRegex(on["pin"], r"^\d{6}$")
+        off = post({"on": False})
+        self.assertEqual(off, {"on": False, "pin": "", "urls": []})
 
 
 if __name__ == "__main__":

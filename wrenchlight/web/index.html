@@ -31,6 +31,8 @@ nav button { background: none; border: 0; padding: 8px 14px; border-radius: 8px 
   font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
 nav button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 main { padding: 18px 20px 60px; max-width: 1100px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
 section { display: none; } section.active { display: block; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
 h2 { font-size: 15px; margin: 0 0 10px; }
@@ -55,6 +57,14 @@ tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--bg); }
 .tag.now { color: var(--bad); border-color: var(--bad); }
 .tag.mil { color: var(--warn); border-color: var(--warn); }
 .empty { color: var(--muted); padding: 10px 0; }
+.svc { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
+.svc:first-of-type { border-top: 0; }
+.svc p { margin: 4px 0 0; color: var(--muted); }
+.svc .btn { flex: none; }
+.tag.low { color: var(--ok); border-color: var(--ok); }
+.tag.medium { color: var(--warn); border-color: var(--warn); }
+.tag.high { color: var(--bad); border-color: var(--bad); }
+#svcBefore label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--ink); margin: 8px 0; }
 .ok { color: var(--ok); } .bad { color: var(--bad); }
 .gauges { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .g { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
@@ -71,29 +81,128 @@ tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--bg); }
   padding: 9px 16px; border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
 #toast.show { opacity: 1; }
 dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); max-width: 440px; }
+#gate { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
+#gate.show { display: flex; }
+body:has(#gate.show) > :not(#gate) { visibility: hidden; }
+#gate .card { max-width: 440px; width: 100%; }
+#gate input { width: 100%; font-family: var(--mono); }
+.linkbtn { background: none; border: 0; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
+.btn.big { font-size: 17px; padding: 12px 26px; }
+ol.pre { margin: 6px 0 0; padding-left: 20px; } ol.pre li { margin: 3px 0; }
+.gstep { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; }
+.gstep .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+  border: 1px solid var(--line); background: var(--bg); }
+.gstep.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.gstep.fail .dot { background: var(--bad); border-color: var(--bad); color: #fff; }
+.gstep.run .dot { border-color: var(--accent); }
+.gstep .m { color: var(--muted); font-size: 14px; } .gstep.fail .m { color: var(--ink); }
+details.adv > summary { cursor: pointer; font-weight: 600; }
+details.adv .card { border: 0; padding: 12px 0 0; margin: 0; background: none; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .split { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
 @media (max-width: 760px) { .split { grid-template-columns: 1fr; } header, nav, main { padding-left: 16px; padding-right: 16px; } }
+/* Inside the native Mac app (?native=1): real glass behind, so the page draws see-through. */
+html.native, html.native body, html.native #gate { background: transparent; }
+html.native header { background: transparent; border-bottom-color: transparent; padding-left: 86px; padding-top: 12px;
+  -webkit-app-region: drag; }
+html.native header button { -webkit-app-region: no-drag; }
+html.native .card { background: color-mix(in srgb, var(--panel) 82%, transparent); border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06); }
+/* Brand motion: things that appear ease in; Reduce Motion turns it off. */
+section.active { animation: wl-in 360ms cubic-bezier(.16,1,.3,1); }
+@keyframes wl-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+nav button, .btn { transition: background-color 120ms cubic-bezier(.2,.8,.2,1), color 120ms cubic-bezier(.2,.8,.2,1), transform 120ms cubic-bezier(.2,.8,.2,1); }
+.btn:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { section.active { animation: none; } nav button, .btn { transition: none; } }
+
+/* Car map: modules grouped by the network they sit on */
+.maphead { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+.carmap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; position: relative; padding-top: 58px; }
+.carmap .gw { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 1; }
+.carmap .gw::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 14px; background: var(--line); }
+.bus { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 14px 16px; position: relative; overflow: hidden;
+  box-shadow: 0 1px 0 rgba(0,0,0,.02), 0 8px 24px -16px rgba(0,0,0,.18); }
+.bus::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--rail); opacity: .85;
+  transform-origin: top; animation: wl-rail 700ms cubic-bezier(.16,1,.3,1) both; }
+.bus h3 { margin: 0 0 2px; font-size: 13px; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
+.bus h3 i { width: 8px; height: 8px; border-radius: 50%; background: var(--rail); }
+.bus p { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.bus.pt { --rail: var(--accent); } .bus.k { --rail: #4a7bd0; } .bus.most { --rail: #8a63c9; } .bus.other { --rail: var(--muted); }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.chip { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 11px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 92%, var(--ink) 3%); position: relative;
+  transition: transform 120ms cubic-bezier(.2,.8,.2,1), border-color 120ms, box-shadow 220ms cubic-bezier(.2,.8,.2,1);
+  animation: wl-in 360ms cubic-bezier(.16,1,.3,1) both; animation-delay: calc(var(--i, 0) * 28ms); }
+.chip:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -10px rgba(0,0,0,.35); border-color: color-mix(in srgb, var(--line) 50%, var(--ink) 25%); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip b { font-size: 13px; letter-spacing: .02em; display: block; }
+.chip small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.chip > span { min-width: 0; flex: 1; }
+.chip .n { flex: none; font: 600 11px var(--mono); padding: 1px 7px; border-radius: 99px; background: var(--warn); color: var(--panel); }
+.chip.off { opacity: .55; border-style: dashed; cursor: default; }
+.chip.warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--line); display: inline-block; position: relative; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.off { background: transparent; border: 1.5px solid var(--muted); width: 8px; height: 8px; }
+.dot.busy { background: var(--accent); } .dot.busy::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent);
+  animation: wl-pulse 1.4s ease-out infinite; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+details summary { cursor: pointer; }
+@keyframes wl-pulse { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
+@keyframes wl-rail { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (max-width: 860px) { .carmap { grid-template-columns: 1fr; } }
+.ver { font: 500 11px var(--mono); color: var(--muted); margin-left: -8px; }
+@media (max-width: 560px) { header .ro { display: none; } }
+@media (prefers-reduced-motion: reduce) { .chip, .bus::before { animation: none; } .dot.busy::after { animation: none; } }
+html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent); border-color: color-mix(in srgb, var(--line) 70%, transparent); }
 </style>
 </head>
 <body>
 <header>
   <div class="brand">Wrench<span>light</span></div>
+  <span id="ver" class="ver" title="Wrenchlight version"></span>
   <div id="conn" class="pill">Not connected</div>
   <div class="ro">Read-only mode</div>
+  <button class="linkbtn" id="btnShare" hidden>Other devices</button>
+  <button class="linkbtn" id="btnLic">Licence</button>
 </header>
+<div id="gate">
+  <div class="card">
+    <h2>Enter your licence key</h2>
+    <p class="hint">Paste the key from the email Polar sent you, or finish the steps at <a href="https://wrenchlight.tekwagon.com/setup/" target="_blank" rel="noopener">wrenchlight.tekwagon.com/setup</a>, which passes the key over for you. Activation needs the internet once; after that the app works offline in the car.</p>
+    <input id="licKey" placeholder="Paste your key here" autocomplete="off" spellcheck="false">
+    <p id="licMsg" class="hint" style="min-height:1.2em"></p>
+    <div class="row"><button class="btn primary" id="btnActivate">Activate</button>
+      <a class="btn" id="buyLink" href="#" target="_blank" rel="noopener">Buy a key</a></div>
+  </div>
+</div>
 <nav>
   <button data-tab="connect" class="active">Connect</button>
   <button data-tab="modules">Modules</button>
   <button data-tab="faults">Fault codes</button>
   <button data-tab="live">Live data</button>
+  <button data-tab="service">Service</button>
   <button data-tab="log">Log</button>
 </nav>
 <main>
   <section id="connect" class="active">
-    <div class="card">
+    <div class="card" id="guide">
       <h2>Connect to the car</h2>
-      <p class="hint">Join the adapter's WiFi on this device first, with the ignition on. Use <b>Simulator</b> to try everything without a car.</p>
+      <ol class="pre">
+        <li>Plug the THOR adapter into the OBD port under the dashboard, driver's side.</li>
+        <li>Turn the ignition on. The engine can stay off.</li>
+        <li>Join the THOR's WiFi network on this device.</li>
+      </ol>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary big" id="btnAuto">Connect</button>
+        <button class="btn" id="btnSim">Try with a simulated car</button>
+      </div>
+      <div id="guideSteps"></div>
+    </div>
+    <details class="card adv"><summary>Advanced: manual settings and adapter probe</summary>
+    <div class="card">
+      <h2>Manual settings</h2>
+      <p class="hint">Only needed if the automatic connect can't work it out.</p>
       <div class="row">
         <div><label>Connection type</label>
           <select id="mode">
@@ -116,20 +225,35 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
       </div>
       <div id="probeOut" class="mono" style="margin-top:12px;white-space:pre-wrap"></div>
     </div>
+    </details>
   </section>
 
   <section id="modules">
-    <div class="card">
-      <h2>Modules on the car</h2>
-      <p class="hint">Asks each control module to identify itself. Quick scan checks the modules an E70 normally has; full scan checks every address and takes about a minute.</p>
-      <div class="row">
-        <button class="btn primary" id="btnScan">Quick scan</button>
-        <button class="btn" id="btnScanFull">Full scan</button>
+    <div class="card maphead">
+      <div>
+        <h2>Your car's modules</h2>
+        <p class="hint" style="margin:0">Checks every control module and reads its fault memory. Tap a module to see its faults.</p>
+      </div>
+      <div class="row" style="align-items:center">
         <span id="scanProg" class="hint"></span>
+        <button class="btn primary" id="btnCarTest">Check the whole car</button>
       </div>
     </div>
-    <div class="card"><table><thead><tr><th>Addr</th><th>Module</th><th>Identification</th></tr></thead>
-      <tbody id="modTable"><tr><td colspan="3" class="empty">No scan yet.</td></tr></tbody></table></div>
+    <div id="carMap" class="carmap"></div>
+    <div class="legend">
+      <span><i class="dot ok"></i>No faults</span><span><i class="dot warn"></i>Faults stored</span>
+      <span><i class="dot off"></i>Didn't answer (may not be fitted)</span><span><i class="dot idle"></i>Not checked yet</span>
+    </div>
+    <details class="card" style="margin-top:14px">
+      <summary><b>Details and full scan</b></summary>
+      <p class="hint">A full scan asks every address, including modules this car may not normally have. It takes about a minute.</p>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn" id="btnScan">Quick scan</button>
+        <button class="btn" id="btnScanFull">Full scan</button>
+      </div>
+      <table><thead><tr><th>Addr</th><th>Module</th><th>Identification</th></tr></thead>
+        <tbody id="modTable"><tr><td colspan="3" class="empty">No scan yet.</td></tr></tbody></table>
+    </details>
   </section>
 
   <section id="faults">
@@ -157,11 +281,36 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div><h2 style="margin:0">Live engine data</h2>
-          <p class="hint" style="margin:4px 0 0">Standard OBD-II values from the engine computer, refreshed about once a second.</p></div>
-        <button class="btn primary" id="btnLive">Start</button>
+          <p class="hint" style="margin:4px 0 0">Standard OBD-II values from the engine computer, refreshed about once a second. Only values your car reports are shown.</p></div>
+        <div class="row">
+          <label class="hint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="liveAll"> More values</label>
+          <button class="btn primary" id="btnLive">Start</button>
+        </div>
       </div>
     </div>
     <div class="gauges" id="gauges"></div>
+    <div class="card" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div><h2 style="margin:0">Misfires per cylinder</h2>
+          <p class="hint" style="margin:4px 0 0">Counted by the engine computer's own misfire monitor. "Last drive" is the current or most recent drive; "Average" covers the last 10 drives. Bank 1 is cylinders 1–4, bank 2 is 5–8.</p></div>
+        <button class="btn" id="btnMisfire">Read misfires</button>
+      </div>
+      <div id="misfireBody"></div>
+    </div>
+  </section>
+
+  <section id="service">
+    <div class="card">
+      <h2>Service functions, adaptations and coding</h2>
+      <p class="hint" style="margin-bottom:0">These change things in the car, so each one checks the module first, asks you to confirm, and saves a backup before it sends anything. Only proven commands are ever sent to the car. Functions marked "Coming soon" are listed so you can see what's next; they can't run until their commands are proven.</p>
+    </div>
+    <div class="card" id="rdCard" hidden>
+      <h2>Battery and parking brake readings</h2>
+      <p class="hint">Read-only. These requests come from BMW's own job notes for your modules and haven't been checked on a real E70 yet, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded once we know the layout.</p>
+      <div class="row" style="margin:8px 0"><button class="btn" id="rdAll">Read all</button></div>
+      <div id="rdList"></div>
+    </div>
+    <div id="svcGroups"><div class="empty">Loading…</div></div>
   </section>
 
   <section id="log">
@@ -181,9 +330,37 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     <button class="btn danger" id="clearGo">Clear faults</button>
   </div>
 </dialog>
+<dialog id="shareDlg">
+  <h2>View on an iPad or phone</h2>
+  <p>Let another device on the same WiFi open this page in its browser. It needs the PIN below once.</p>
+  <div id="shareOff"><p class="hint">Sharing is off. Nothing else on the WiFi can reach Wrenchlight.</p></div>
+  <div id="shareOn" hidden>
+    <p>1. On the iPad or phone, open Safari or Chrome and type:</p>
+    <p id="shareUrls" style="font:600 18px ui-monospace,Menlo,monospace;user-select:all"></p>
+    <p>2. Type this PIN:</p>
+    <p id="sharePin" style="font:700 34px ui-monospace,Menlo,monospace;letter-spacing:.25em;margin:4px 0 10px"></p>
+    <p class="hint">Both devices must be on the same WiFi. In the car that is usually the THOR's WiFi or the head unit's hotspot. If the Mac asks whether Wrenchlight may accept incoming connections, choose Allow. Turning sharing off signs every other device out.</p>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="shareClose">Close</button>
+    <button class="btn primary" id="shareToggle">Turn on</button>
+  </div>
+</dialog>
+<dialog id="svcDlg">
+  <h2 id="svcTitle"></h2>
+  <p id="svcSummary"></p>
+  <p class="hint" id="svcModule"></p>
+  <div id="svcBefore"></div>
+  <div id="svcResult"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="svcCancel">Cancel</button>
+    <button class="btn danger" id="svcGo" disabled>Run</button>
+  </div>
+</dialog>
 <div id="toast"></div>
 
 <script>
+if (/[?&]native=1/.test(location.search)) document.documentElement.classList.add("native");
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let modules = [], current = null, liveTimer = null, logAfter = 0, logText = [];
@@ -195,6 +372,7 @@ async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : {method: "POST",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
   const j = await r.json().catch(() => ({error: "Bad reply"}));
+  if (r.status === 402) checkLicence().catch(() => {});
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
@@ -203,9 +381,11 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("active", s.id === b.dataset.tab));
   try { localStorage.setItem("tab", b.dataset.tab); } catch (e) {}
+  if (b.dataset.tab === "service") loadService();
 });
 
 function setStatus(s) { const c = $("#conn");
+  if (s.version) $("#ver").textContent = "v" + s.version;
   c.textContent = s.connected ? "Connected · " + s.mode : "Not connected"; c.classList.toggle("on", s.connected); }
 
 $("#btnConnect").onclick = async () => {
@@ -214,6 +394,26 @@ $("#btnConnect").onclick = async () => {
 };
 $("#btnDisconnect").onclick = async () => { setStatus(await api("/api/disconnect", {})); stopLive(); };
 
+function renderGuide(steps, running) {
+  $("#guideSteps").innerHTML = steps.map((st, i) => `<div class="gstep ${st.state === "todo" && running === i ? "run" : st.state}">
+    <div class="dot">${st.state === "done" ? "✓" : st.state === "fail" ? "!" : i + 1}</div>
+    <div><div>${esc(st.label)}${st.state === "todo" && running === i ? " …" : ""}</div>${st.msg ? `<div class="m">${esc(st.msg)}</div>` : ""}</div></div>`).join("");
+}
+const GUIDE = ["Find the THOR adapter on WiFi", "Adapter answers", "Car answers"];
+$("#btnAuto").onclick = async () => {
+  const b = $("#btnAuto"); b.disabled = true;
+  renderGuide(GUIDE.map(label => ({label, state: "todo"})), 0);
+  try { const r = await api("/api/autoconnect", {});
+    renderGuide(r.steps); setStatus(r.status);
+    if (r.ok) { toast("Connected to the car"); setTimeout(() => { document.querySelector('nav button[data-tab="modules"]').click(); carTest(); }, 900); }
+  } catch (e) { renderGuide([{label: GUIDE[0], state: "fail", msg: e.message}]); }
+  b.disabled = false;
+};
+$("#btnSim").onclick = async () => {
+  try { setStatus(await api("/api/connect", {mode: "simulator"}));
+    renderGuide([{label: "Simulated car connected", state: "done", msg: "Nothing here talks to a real car. Try Modules, Fault codes and Live data."}]);
+  } catch (e) { toast(e.message); }
+};
 $("#btnProbe").onclick = async () => {
   const b = $("#btnProbe"); b.disabled = true; $("#probeOut").textContent = "Probing… this can take up to a minute.";
   try { const r = await api("/api/probe", {hosts: $("#probeHosts").value});
@@ -227,6 +427,8 @@ async function scan(full) {
   const poll = setInterval(async () => { const p = await api("/api/scan-progress");
     if (p.total) $("#scanProg").textContent = `Checked ${p.done} of ${p.total}`; }, 400);
   try { const r = await api("/api/scan", {full}); modules = r.modules; renderModules();
+    const found = new Set(modules.map(m => m.address));
+    [GATEWAY, ...CAR.flatMap(x => x.mods)].forEach(m => { carState[m[0]] = {state: found.has(m[0]) ? "idle" : "off"}; }); renderCar();
     $("#scanProg").textContent = `${modules.length} modules answered`; }
   catch (e) { toast(e.message); $("#scanProg").textContent = ""; }
   clearInterval(poll); $("#btnScan").disabled = $("#btnScanFull").disabled = false;
@@ -260,7 +462,8 @@ function renderFaults(list, bmw) {
     list.map(f => `<tr><td class="code">${esc(f.code)}</td><td>${(f.flags || []).map(x =>
       `<span class="tag ${/now/.test(x) ? "now" : /lamp/i.test(x) ? "mil" : ""}">${esc(x)}</span>`).join("")}
       ${f.status ? `<span class="hint mono">${f.status}</span>` : ""}</td>
-      <td>${esc(f.description) || `<span class="hint">${bmw ? "BMW code. Add your own note in Wrenchlight/notes.json" : "No description"}</span>`}</td></tr>`).join("") + `</tbody></table>`;
+      <td>${esc(f.description) || `<span class="hint">${bmw ? "BMW code. Add your own note in Wrenchlight/notes.json" : "No description"}</span>`}
+        <a class="hint" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent("BMW E70 N62 fault " + f.code)}">Look up</a></td></tr>`).join("") + `</tbody></table>`;
 }
 $("#btnRefresh").onclick = () => current && (current.obd ? $("#btnObd").click() : readFaults(current.address));
 $("#btnObd").onclick = async () => {
@@ -282,13 +485,24 @@ $("#clearGo").onclick = async () => {
 
 function stopLive() { clearTimeout(liveTimer); liveTimer = null; $("#btnLive").textContent = "Start"; }
 async function liveTick() {
-  try { const r = await api("/api/live");
+  try { const r = await api("/api/live" + ($("#liveAll").checked ? "?all=1" : ""));
     $("#gauges").innerHTML = r.values.map(v => { const pct = v.value == null ? 0 : Math.max(0, Math.min(100, (v.value - v.lo) / (v.hi - v.lo) * 100));
       return `<div class="g"><div class="n">${esc(v.name)}</div><div class="v">${v.value == null ? "–" : v.value}<small>${esc(v.unit)}</small></div>
         <div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join("");
   } catch (e) { toast(e.message); stopLive(); return; }
   if (liveTimer !== null) liveTimer = setTimeout(liveTick, 1000);
 }
+$("#btnMisfire").onclick = async () => {
+  const b = $("#btnMisfire"); b.disabled = true; $("#misfireBody").innerHTML = `<div class="empty">Reading…</div>`;
+  try { const r = await api("/api/misfires");
+    if (!r.cylinders.length) { $("#misfireBody").innerHTML = `<div class="empty">${esc(r.note)}</div>`; }
+    else { const max = Math.max(1, ...r.cylinders.map(c => Math.max(c.recent || 0, c.average || 0)));
+      $("#misfireBody").innerHTML = `<table><thead><tr><th>Cylinder</th><th>Last drive</th><th>Average</th><th></th></tr></thead><tbody>` +
+        r.cylinders.map(c => `<tr><td>${c.cylinder}</td><td class="mono">${c.recent ?? "–"}</td><td class="mono">${c.average ?? "–"}</td>
+          <td style="width:40%"><div class="bar"><i style="width:${(Math.max(c.recent || 0, c.average || 0)) / max * 100}%;${(c.recent || 0) > 0 ? "background:var(--bad)" : ""}"></i></div></td></tr>`).join("") + `</tbody></table>`; }
+  } catch (e) { $("#misfireBody").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+  b.disabled = false;
+};
 $("#btnLive").onclick = () => { if (liveTimer !== null) return stopLive(); liveTimer = 0; $("#btnLive").textContent = "Stop"; liveTick(); };
 
 async function pollLog() {
@@ -303,8 +517,188 @@ async function pollLog() {
 }
 $("#btnCopyLog").onclick = async () => { try { await navigator.clipboard.writeText(logText.join("\n")); toast("Log copied"); } catch (e) { toast("Copy failed"); } };
 
-(async () => { renderModules(); setStatus(await api("/api/status")); pollLog();
+let lic = {};
+async function checkLicence() {
+  lic = await api("/api/licence");
+  $("#buyLink").href = lic.buy_url || "#";
+  $("#gate").classList.toggle("show", !lic.licensed);
+  if (!lic.licensed) $("#licMsg").textContent = lic.reason || "";
+  return lic.licensed;
+}
+$("#btnActivate").onclick = async () => {
+  const b = $("#btnActivate"); b.disabled = true; $("#licMsg").textContent = "Activating…";
+  try { await api("/api/licence/activate", {key: $("#licKey").value}); if (await checkLicence()) { toast("Licence activated. Thank you!"); start(); } }
+  catch (e) { $("#licMsg").textContent = e.message; } b.disabled = false;
+};
+$("#btnLic").onclick = async () => {
+  await checkLicence(); if (!lic.licensed) return;
+  if (lic.demo) { window.open(lic.buy_url, "_blank", "noopener"); return; }
+  const exp = new Date(lic.expires * 1000).toLocaleDateString();
+  if (confirm(`Licensed to ${lic.email || "you"} (key ${lic.key_hint}).\nNext online check due by ${exp}.\n\nMove this licence to another device? Press OK to deactivate it here.`)) {
+    try { await api("/api/licence/deactivate", {}); toast("Deactivated on this device"); } catch (e) { toast(e.message); }
+    checkLicence();
+  }
+};
+// Sharing with other devices on the WiFi (only offered on the main device itself)
+const onMainDevice = ["127.0.0.1", "localhost"].includes(location.hostname) || !!window.WL_DEMO;
+function renderShare(st) {
+  $("#shareOn").hidden = !st.on; $("#shareOff").hidden = st.on;
+  $("#shareToggle").textContent = st.on ? "Turn off" : "Turn on";
+  $("#shareToggle").className = st.on ? "btn" : "btn primary";
+  $("#sharePin").textContent = st.pin || "";
+  $("#shareUrls").innerHTML = (st.urls || []).map(esc).join("<br>") || "No WiFi address found. Join a WiFi network first.";
+  $("#btnShare").textContent = st.on ? "Other devices: on" : "Other devices";
+}
+$("#btnShare").onclick = async () => {
+  try { renderShare(await api("/api/share")); $("#shareDlg").showModal(); } catch (e) { toast(e.message); }
+};
+$("#shareClose").onclick = () => $("#shareDlg").close();
+$("#shareToggle").onclick = async () => {
+  const b = $("#shareToggle"); b.disabled = true;
+  try { renderShare(await api("/api/share", {on: $("#shareOn").hidden})); } catch (e) { toast(e.message); }
+  b.disabled = false;
+};
+let started = false;
+async function start() { if (started) return; started = true; setStatus(await api("/api/status")); pollLog();
+  if (onMainDevice) { $("#btnShare").hidden = false; api("/api/share").then(renderShare).catch(() => {}); } }
+// Hand-over from the website's setup page: http://127.0.0.1:8765/#key=XXXX activates automatically.
+async function keyFromLink() {
+  const m = /[#&]key=([A-Za-z0-9_-]{8,100})/.exec(location.hash);
+  if (!m) return;
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  if (lic.licensed) return;
+  $("#licKey").value = m[1];
+  await $("#btnActivate").onclick();
+}
+(async () => { renderModules(); if (await checkLicence()) start(); else await keyFromLink();
   try { const t = localStorage.getItem("tab"); if (t) document.querySelector(`nav button[data-tab="${t}"]`)?.click(); } catch (e) {} })();
+// --- service functions -------------------------------------------------
+const SVC_GROUPS = {service: "Service", component: "Component tests", adaptation: "Adaptations", coding: "Coding"};
+const SVC_RISK = {low: "Low risk", medium: "Medium risk", high: "High risk"};
+let svcList = [], svcCurrent = null;
+async function loadService() {
+  try { svcList = (await api("/api/service")).functions; }
+  catch (e) {  // engines without service functions yet (older Android builds) just don't show the tab
+    if (/not found/i.test(e.message)) { document.querySelector('nav button[data-tab="service"]').hidden = true; return; }
+    $("#svcGroups").innerHTML = `<div class="bad">${esc(e.message)}</div>`; return; }
+  $("#svcGroups").innerHTML = Object.entries(SVC_GROUPS).map(([g, name]) => `<div class="card"><h2>${name}</h2>` +
+    svcList.filter(f => f.group === g).map(f => `<div class="svc"><div>
+      <b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span>
+      
+      <p>${esc(f.summary)}</p></div>
+      <button class="btn" data-svc="${f.key}" ${f.status !== "ready" ? "disabled" : ""}>${f.status !== "ready" ? "Coming soon" : "Start…"}</button></div>`).join("") + `</div>`).join("");
+  document.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => openService(b.dataset.svc));
+  loadReadings();
+}
+let rdList = [];
+async function loadReadings() {
+  try { rdList = (await api("/api/readings")).readings; } catch (e) { return; }
+  $("#rdCard").hidden = !rdList.length;
+  $("#rdList").innerHTML = rdList.map(r => `<div class="svc"><div>
+      <b>${esc(r.what)}</b> <span class="hint">${esc(r.sgbd)} · 0x${r.address} · <code>${esc(r.request)}</code></span>
+      <p class="mono" id="rd-${r.key}"></p></div>
+      <button class="btn" data-rd="${r.key}">Read</button></div>`).join("");
+  document.querySelectorAll("[data-rd]").forEach(b => b.onclick = () => readOne(b.dataset.rd));
+}
+async function readOne(key) {
+  const el = document.getElementById("rd-" + key); el.textContent = "Reading…";
+  try { const r = await api("/api/readings/read", {key});
+    el.textContent = r.ok ? "Answer: " + r.reply + (r.data ? "  (data " + r.data + ")" : "") : "No reading: " + r.error;
+  } catch (e) { el.textContent = e.message; }
+}
+$("#rdAll").onclick = async () => { for (const r of rdList) await readOne(r.key); };
+async function openService(key) {
+  const f = svcList.find(x => x.key === key); svcCurrent = f;
+  $("#svcTitle").textContent = f.title; $("#svcSummary").textContent = f.summary;
+  $("#svcModule").textContent = "Checking the car…"; $("#svcBefore").innerHTML = ""; $("#svcResult").innerHTML = "";
+  $("#svcGo").disabled = true; $("#svcGo").hidden = false; $("#svcCancel").textContent = "Cancel"; $("#svcDlg").showModal();
+  let chk;
+  try { chk = await api("/api/service/check", {key}); } catch (e) { $("#svcModule").textContent = e.message; return; }
+  if (!chk.ok || !chk.runnable) { $("#svcModule").textContent = chk.message; return; }
+  $("#svcModule").textContent = "Found: " + chk.modules.map(m => `${m.short} (0x${m.address})`).join(", ") + ". Before you run it:";
+  const items = [...f.before];
+  $("#svcBefore").innerHTML = items.map((t, i) => `<label><input type="checkbox" data-pre="${i}"> ${esc(t)}</label>`).join("");
+  const boxes = [...document.querySelectorAll("[data-pre]")];
+  const upd = () => { $("#svcGo").disabled = !boxes.every(b => b.checked); };
+  boxes.forEach(b => b.onchange = upd); upd();
+}
+$("#svcCancel").onclick = () => $("#svcDlg").close();
+$("#svcGo").onclick = async () => {
+  const f = svcCurrent; $("#svcGo").disabled = true; $("#svcResult").innerHTML = `<div class="empty">Working…</div>`;
+  try {
+    const r = await api("/api/service/run", {key: f.key, confirm: f.key});
+    $("#svcResult").innerHTML = `<p class="${r.ok ? "ok" : "bad"}">${r.ok ? "Done." : "Not everything worked."}</p>` +
+      r.results.map(x => `<div>${x.ok ? "✓" : "✕"} ${esc(x.module)}${x.error ? ": " + esc(x.error) : ""}</div>`).join("") +
+      `<p class="hint">Backup saved: ${esc(r.backup)}</p>`;
+  } catch (e) { $("#svcResult").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+  $("#svcGo").hidden = true; $("#svcCancel").textContent = "Close";
+};
+loadService();
+
+// --- car map ---------------------------------------------------------------
+// Which network each E70 module sits on. JBE is the gateway between them.
+const CAR = [
+  {bus: "pt", name: "Powertrain", desc: "Engine, gearbox, brakes, chassis (PT-CAN)",
+   mods: [["12","DME","Engine"],["18","EGS","Gearbox"],["19","VTG","Transfer case"],["1C","LDM","Cruise / dynamics"],
+          ["29","DSC","Stability / ABS"],["2E","EDC","Dampers"],["2A","EMF","Parking brake"],["38","EHC","Air suspension"]]},
+  {bus: "k", name: "Body", desc: "Lights, locks, cluster, comfort (K-CAN)",
+   mods: [["01","ACSM","Airbags"],["02","SZL","Steering column"],["40","CAS","Keys / start"],["60","KOMBI","Instrument cluster"],
+          ["72","FRM","Lights"],["78","IHKA","Climate"],["5D","KBM","Body module"],["56","FZD","Roof functions"],
+          ["6D","SM","Seats"],["64","PDC","Parking sensors"],["71","AHM","Trailer"]]},
+  {bus: "most", name: "Infotainment", desc: "Screen, navigation, audio (MOST)",
+   mods: [["63","CCC/CIC","Head unit"],["A0","CIC","Navigation computer"],["73","CID","Central display"]]},
+];
+const GATEWAY = ["00","JBE","Junction box · gateway"];
+let carState = {};  // address -> {state: idle|busy|ok|warn|off, n}
+function chip([a, short, label], i) {
+  const st = carState[a] || {state: "idle"};
+  const title = st.state === "off" ? "Didn't answer" : st.state === "warn" ? `${st.n} fault${st.n === 1 ? "" : "s"} stored` : st.state === "ok" ? "No faults" : "";
+  return `<button class="chip ${st.state}" style="--i:${i}" data-a="${a}" title="${esc(title)}" ${st.state === "off" ? "disabled" : ""}>
+    <i class="dot ${st.state}"></i><span><b>${esc(short)}</b><small>${esc(label)}</small></span>${st.state === "warn" ? `<em class="n">${st.n}</em>` : ""}</button>`;
+}
+function renderCar() {
+  const known = new Set([GATEWAY[0], ...CAR.flatMap(b => b.mods.map(m => m[0]))]);
+  const extra = modules.filter(m => !known.has(m.address)).map(m => [m.address, m.short, m.name]);
+  const buses = extra.length ? [...CAR, {bus: "other", name: "Other modules", desc: "Answered, but not on the usual E70 list", mods: extra}] : CAR;
+  let i = 0;
+  $("#carMap").innerHTML = `<div class="gw">${chip(GATEWAY, 0)}</div>` + buses.map(b => `<div class="bus ${b.bus}">
+    <h3><i></i>${esc(b.name)}</h3><p>${esc(b.desc)}</p><div class="chips">${b.mods.map(m => chip(m, ++i)).join("")}</div></div>`).join("");
+  document.querySelectorAll(".chip[data-a]").forEach(c => c.onclick = () => {
+    if (!modules.find(x => x.address === c.dataset.a)) modules.push({address: c.dataset.a, short: c.querySelector("b").textContent, name: ""});
+    document.querySelector('nav button[data-tab="faults"]').click(); readFaults(c.dataset.a); });
+}
+async function carTest() {
+  const b = $("#btnCarTest"); b.disabled = true;
+  const all = [GATEWAY, ...CAR.flatMap(x => x.mods)];
+  carState = Object.fromEntries(all.map(m => [m[0], {state: "busy"}])); renderCar();
+  $("#scanProg").textContent = "Finding modules…";
+  try {
+    const r = await api("/api/scan", {full: false}); modules = r.modules; renderModules();
+    const found = new Set(modules.map(m => m.address));
+    all.forEach(m => { if (!found.has(m[0])) carState[m[0]] = {state: "off"}; });
+    modules.forEach(m => { carState[m.address] = {state: "busy"}; });
+    renderCar();
+    let done = 0, total = 0;
+    for (const m of modules) {
+      $("#scanProg").textContent = `Reading faults ${++done} of ${modules.length}`;
+      try { const f = await api("/api/faults?addr=" + m.address); const n = f.faults.length; total += n;
+        carState[m.address] = n ? {state: "warn", n} : {state: "ok"}; }
+      catch (e) { carState[m.address] = {state: "idle"}; }
+      renderCarChip(m.address);
+    }
+    $("#scanProg").textContent = `${modules.length} modules · ${total ? total + " fault" + (total === 1 ? "" : "s") : "no faults"}`;
+  } catch (e) { toast(e.message); $("#scanProg").textContent = ""; carState = {}; renderCar(); }
+  b.disabled = false;
+}
+function renderCarChip(a) {  // update one chip in place so the others don't replay their entrance
+  const el = document.querySelector(`.chip[data-a="${a}"]`); if (!el) return renderCar();
+  const all = [GATEWAY, ...CAR.flatMap(x => x.mods)], m = all.find(x => x[0] === a) || [a, (modules.find(x => x.address === a) || {}).short || a, ""];
+  const tmp = document.createElement("div"); tmp.innerHTML = chip(m, 0); const n = tmp.firstElementChild;
+  n.style.animation = "none"; el.replaceWith(n);
+  n.onclick = () => { document.querySelector('nav button[data-tab="faults"]').click(); readFaults(a); };
+}
+$("#btnCarTest").onclick = carTest;
+renderCar();
 </script>
 </body>
 </html>

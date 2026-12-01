@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Wrenchlight</title>
+<link rel="icon" href="/icon.svg">
+<style>
+/* Layout: one centered column, a workshop-dark panel with the app's orange accent. */
+:root {
+  --bg: #f4f2ee; --panel: #ffffff; --ink: #1d1f22; --muted: #62666d; --line: #e2ded6;
+  --accent: #d9631e; --accent-ink: #ffffff;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #15171a; --panel: #1e2125; --ink: #ecebe8; --muted: #9a9ea5; --line: #2e3238;
+    --accent: #f07a33; --accent-ink: #15171a; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+.wrap { max-width: 760px; margin: 0 auto; padding-block: 48px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 20px; }
+.brand img { width: 44px; height: 44px; }
+.brand span { color: var(--accent); }
+h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; margin: 28px 0 10px; text-wrap: balance; }
+.lede { color: var(--muted); max-width: 60ch; margin: 0 0 28px; }
+.actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+a.card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+a.card:hover, a.card:focus-visible { border-color: var(--accent); outline: none; }
+.card.soon { display: flex; flex-direction: column; gap: 4px; background: var(--panel); border: 1px dashed var(--line); border-radius: 14px; padding: 16px 18px; color: var(--muted); }
+.card.soon b { font-size: 17px; color: var(--ink); } .card.soon small { font-size: 13.5px; }
+a.card.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+a.card b { font-size: 17px; }
+a.card small { opacity: .8; font-size: 13.5px; }
+h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 44px 0 10px; }
+ol, ul { padding-left: 20px; margin: 0; } li { margin: 6px 0; }
+code { font-family: var(--mono); font-size: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+.note { margin-top: 44px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--muted); font-size: 14.5px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand"><img src="/icon.svg" alt=""> Wrench<span>light</span></div>
+  <h1>Read-only diagnostics for the E70 X5 4.8i</h1>
+  <p class="lede">Scan the car's modules, read and clear fault codes, and watch live engine data over the THOR WiFi adapter. It runs on a Mac or an Android head unit and can't change any settings on the car.</p>
+
+  <div class="actions">
+    <a class="card primary" href="https://buy.polar.sh/polar_cl_JcQhNTosU0MEFBA8BPvrAFzjnFg9h2DcmGzat4MRNe4"><b>Buy a licence · €49</b><small>Early-access price, one-time. One key works on 3 devices.</small></a>
+    <a class="card" href="/setup/"><b>Set up Wrenchlight</b><small>Bought a key? Start here. It checks each step for you.</small></a>
+    <a class="card" href="/demo/"><b>Try the demo</b><small>Runs in your browser with a simulated X5</small></a>
+  </div>
+
+  <div id="thanks" class="note" hidden><b>Thanks for buying Wrenchlight.</b> Your licence key is in the email from Polar. Now <a href="/setup/">set up Wrenchlight</a>, which takes about two minutes.</div>
+  <script>if (location.hash === "#thanks") document.getElementById("thanks").hidden = false;</script>
+
+  <h2>Connect to the car</h2>
+  <ol>
+    <li>Plug the THOR adapter into the OBD port and turn the ignition on.</li>
+    <li>Join the adapter's WiFi on the Mac or head unit. On a Mac, if it won't connect, set a manual IP of <code>192.168.4.100</code> with mask <code>255.255.255.0</code>.</li>
+    <li>Open Wrenchlight and press <b>Connect</b>. It finds the adapter's settings for you.</li>
+  </ol>
+
+  <p class="note">Version 0.5. It has been tested against a simulated car, not yet against the real THOR adapter. Coding and module programming aren't possible in this version. The only change it can make on the car is clearing fault codes, and only after you type CLEAR to confirm.</p>
+</div>
+</body>
+</html>

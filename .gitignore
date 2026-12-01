@@ -5,3 +5,6 @@ android/tools/
 *.p12
 *.apk
 .DS_Store
+
+*-key.pem
+*private*.pem

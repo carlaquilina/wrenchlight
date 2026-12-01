@@ -55,8 +55,23 @@ def probe(hosts: list[str] | None = None, ports: list[int] | None = None,
         lines.append(s)
         log(s)
 
+    # Find open ports in parallel first, so a wrong WiFi fails in about a second, not half a minute.
+    from concurrent.futures import ThreadPoolExecutor
+
+    def is_open(hp):
+        sock = _open(hp[0], hp[1], connect_timeout)
+        if sock:
+            sock.close()
+        return hp, sock is not None
+
+    pairs = [(h, p) for h in hosts for p in ports]
+    with ThreadPoolExecutor(max_workers=min(32, len(pairs))) as ex:
+        open_set = {hp for hp, ok in ex.map(is_open, pairs) if ok}
+
     for host in hosts:
         for port in ports:
+            if (host, port) not in open_set:
+                continue
             s = _open(host, port, connect_timeout)
             if not s:
                 continue
