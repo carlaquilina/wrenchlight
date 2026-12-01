@@ -114,6 +114,46 @@ section.active { animation: wl-in 360ms cubic-bezier(.16,1,.3,1); }
 nav button, .btn { transition: background-color 120ms cubic-bezier(.2,.8,.2,1), color 120ms cubic-bezier(.2,.8,.2,1), transform 120ms cubic-bezier(.2,.8,.2,1); }
 .btn:active { transform: scale(.98); }
 @media (prefers-reduced-motion: reduce) { section.active { animation: none; } nav button, .btn { transition: none; } }
+
+/* Car map: modules grouped by the network they sit on */
+.maphead { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+.carmap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; position: relative; padding-top: 58px; }
+.carmap .gw { position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 1; }
+.carmap .gw::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: 14px; background: var(--line); }
+.bus { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 14px 14px 16px; position: relative; overflow: hidden;
+  box-shadow: 0 1px 0 rgba(0,0,0,.02), 0 8px 24px -16px rgba(0,0,0,.18); }
+.bus::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--rail); opacity: .85;
+  transform-origin: top; animation: wl-rail 700ms cubic-bezier(.16,1,.3,1) both; }
+.bus h3 { margin: 0 0 2px; font-size: 13px; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
+.bus h3 i { width: 8px; height: 8px; border-radius: 50%; background: var(--rail); }
+.bus p { margin: 0 0 12px; color: var(--muted); font-size: 12px; }
+.bus.pt { --rail: var(--accent); } .bus.k { --rail: #4a7bd0; } .bus.most { --rail: #8a63c9; } .bus.other { --rail: var(--muted); }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.chip { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 9px; padding: 9px 10px; border-radius: 11px;
+  border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 92%, var(--ink) 3%); position: relative;
+  transition: transform 120ms cubic-bezier(.2,.8,.2,1), border-color 120ms, box-shadow 220ms cubic-bezier(.2,.8,.2,1);
+  animation: wl-in 360ms cubic-bezier(.16,1,.3,1) both; animation-delay: calc(var(--i, 0) * 28ms); }
+.chip:hover { transform: translateY(-1px); box-shadow: 0 6px 16px -10px rgba(0,0,0,.35); border-color: color-mix(in srgb, var(--line) 50%, var(--ink) 25%); }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chip b { font-size: 13px; letter-spacing: .02em; display: block; }
+.chip small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.chip > span { min-width: 0; flex: 1; }
+.chip .n { flex: none; font: 600 11px var(--mono); padding: 1px 7px; border-radius: 99px; background: var(--warn); color: var(--panel); }
+.chip.off { opacity: .55; border-style: dashed; cursor: default; }
+.chip.warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--line); display: inline-block; position: relative; }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.off { background: transparent; border: 1.5px solid var(--muted); width: 8px; height: 8px; }
+.dot.busy { background: var(--accent); } .dot.busy::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent);
+  animation: wl-pulse 1.4s ease-out infinite; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+details summary { cursor: pointer; }
+@keyframes wl-pulse { from { transform: scale(1); opacity: .6; } to { transform: scale(2.6); opacity: 0; } }
+@keyframes wl-rail { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@media (max-width: 860px) { .carmap { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { header .ro { display: none; } }
+@media (prefers-reduced-motion: reduce) { .chip, .bus::before { animation: none; } .dot.busy::after { animation: none; } }
+html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent); border-color: color-mix(in srgb, var(--line) 70%, transparent); }
 </style>
 </head>
 <body>
@@ -187,17 +227,31 @@ nav button, .btn { transition: background-color 120ms cubic-bezier(.2,.8,.2,1), 
   </section>
 
   <section id="modules">
-    <div class="card">
-      <h2>Modules on the car</h2>
-      <p class="hint">Asks each control module to identify itself. Quick scan checks the modules an E70 normally has; full scan checks every address and takes about a minute.</p>
-      <div class="row">
-        <button class="btn primary" id="btnScan">Quick scan</button>
-        <button class="btn" id="btnScanFull">Full scan</button>
+    <div class="card maphead">
+      <div>
+        <h2>Your car's modules</h2>
+        <p class="hint" style="margin:0">Checks every control module and reads its fault memory. Tap a module to see its faults.</p>
+      </div>
+      <div class="row" style="align-items:center">
         <span id="scanProg" class="hint"></span>
+        <button class="btn primary" id="btnCarTest">Check the whole car</button>
       </div>
     </div>
-    <div class="card"><table><thead><tr><th>Addr</th><th>Module</th><th>Identification</th></tr></thead>
-      <tbody id="modTable"><tr><td colspan="3" class="empty">No scan yet.</td></tr></tbody></table></div>
+    <div id="carMap" class="carmap"></div>
+    <div class="legend">
+      <span><i class="dot ok"></i>No faults</span><span><i class="dot warn"></i>Faults stored</span>
+      <span><i class="dot off"></i>Didn't answer (may not be fitted)</span><span><i class="dot idle"></i>Not checked yet</span>
+    </div>
+    <details class="card" style="margin-top:14px">
+      <summary><b>Details and full scan</b></summary>
+      <p class="hint">A full scan asks every address, including modules this car may not normally have. It takes about a minute.</p>
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn" id="btnScan">Quick scan</button>
+        <button class="btn" id="btnScanFull">Full scan</button>
+      </div>
+      <table><thead><tr><th>Addr</th><th>Module</th><th>Identification</th></tr></thead>
+        <tbody id="modTable"><tr><td colspan="3" class="empty">No scan yet.</td></tr></tbody></table>
+    </details>
   </section>
 
   <section id="faults">
@@ -342,7 +396,7 @@ $("#btnAuto").onclick = async () => {
   renderGuide(GUIDE.map(label => ({label, state: "todo"})), 0);
   try { const r = await api("/api/autoconnect", {});
     renderGuide(r.steps); setStatus(r.status);
-    if (r.ok) { toast("Connected to the car"); setTimeout(() => document.querySelector('nav button[data-tab="modules"]').click(), 900); }
+    if (r.ok) { toast("Connected to the car"); setTimeout(() => { document.querySelector('nav button[data-tab="modules"]').click(); carTest(); }, 900); }
   } catch (e) { renderGuide([{label: GUIDE[0], state: "fail", msg: e.message}]); }
   b.disabled = false;
 };
@@ -364,6 +418,8 @@ async function scan(full) {
   const poll = setInterval(async () => { const p = await api("/api/scan-progress");
     if (p.total) $("#scanProg").textContent = `Checked ${p.done} of ${p.total}`; }, 400);
   try { const r = await api("/api/scan", {full}); modules = r.modules; renderModules();
+    const found = new Set(modules.map(m => m.address));
+    [GATEWAY, ...CAR.flatMap(x => x.mods)].forEach(m => { carState[m[0]] = {state: found.has(m[0]) ? "idle" : "off"}; }); renderCar();
     $("#scanProg").textContent = `${modules.length} modules answered`; }
   catch (e) { toast(e.message); $("#scanProg").textContent = ""; }
   clearInterval(poll); $("#btnScan").disabled = $("#btnScanFull").disabled = false;
@@ -551,6 +607,71 @@ $("#svcGo").onclick = async () => {
   $("#svcGo").hidden = true; $("#svcCancel").textContent = "Close";
 };
 loadService();
+
+// --- car map ---------------------------------------------------------------
+// Which network each E70 module sits on. JBE is the gateway between them.
+const CAR = [
+  {bus: "pt", name: "Powertrain", desc: "Engine, gearbox, brakes, chassis (PT-CAN)",
+   mods: [["12","DME","Engine"],["18","EGS","Gearbox"],["19","VTG","Transfer case"],["1C","LDM","Cruise / dynamics"],
+          ["29","DSC","Stability / ABS"],["2E","EDC","Dampers"],["32","EMF","Parking brake"],["38","EHC","Air suspension"]]},
+  {bus: "k", name: "Body", desc: "Lights, locks, cluster, comfort (K-CAN)",
+   mods: [["01","ACSM","Airbags"],["02","SZL","Steering column"],["40","CAS","Keys / start"],["60","KOMBI","Instrument cluster"],
+          ["72","FRM","Lights"],["78","IHKA","Climate"],["5D","KBM","Body module"],["56","FZD","Roof functions"],
+          ["6D","SM","Seats"],["64","PDC","Parking sensors"],["71","AHM","Trailer"]]},
+  {bus: "most", name: "Infotainment", desc: "Screen, navigation, audio (MOST)",
+   mods: [["63","CCC/CIC","Head unit"],["A0","CIC","Navigation computer"],["73","CID","Central display"]]},
+];
+const GATEWAY = ["00","JBE","Junction box · gateway"];
+let carState = {};  // address -> {state: idle|busy|ok|warn|off, n}
+function chip([a, short, label], i) {
+  const st = carState[a] || {state: "idle"};
+  const title = st.state === "off" ? "Didn't answer" : st.state === "warn" ? `${st.n} fault${st.n === 1 ? "" : "s"} stored` : st.state === "ok" ? "No faults" : "";
+  return `<button class="chip ${st.state}" style="--i:${i}" data-a="${a}" title="${esc(title)}" ${st.state === "off" ? "disabled" : ""}>
+    <i class="dot ${st.state}"></i><span><b>${esc(short)}</b><small>${esc(label)}</small></span>${st.state === "warn" ? `<em class="n">${st.n}</em>` : ""}</button>`;
+}
+function renderCar() {
+  const known = new Set([GATEWAY[0], ...CAR.flatMap(b => b.mods.map(m => m[0]))]);
+  const extra = modules.filter(m => !known.has(m.address)).map(m => [m.address, m.short, m.name]);
+  const buses = extra.length ? [...CAR, {bus: "other", name: "Other modules", desc: "Answered, but not on the usual E70 list", mods: extra}] : CAR;
+  let i = 0;
+  $("#carMap").innerHTML = `<div class="gw">${chip(GATEWAY, 0)}</div>` + buses.map(b => `<div class="bus ${b.bus}">
+    <h3><i></i>${esc(b.name)}</h3><p>${esc(b.desc)}</p><div class="chips">${b.mods.map(m => chip(m, ++i)).join("")}</div></div>`).join("");
+  document.querySelectorAll(".chip[data-a]").forEach(c => c.onclick = () => {
+    if (!modules.find(x => x.address === c.dataset.a)) modules.push({address: c.dataset.a, short: c.querySelector("b").textContent, name: ""});
+    document.querySelector('nav button[data-tab="faults"]').click(); readFaults(c.dataset.a); });
+}
+async function carTest() {
+  const b = $("#btnCarTest"); b.disabled = true;
+  const all = [GATEWAY, ...CAR.flatMap(x => x.mods)];
+  carState = Object.fromEntries(all.map(m => [m[0], {state: "busy"}])); renderCar();
+  $("#scanProg").textContent = "Finding modules…";
+  try {
+    const r = await api("/api/scan", {full: false}); modules = r.modules; renderModules();
+    const found = new Set(modules.map(m => m.address));
+    all.forEach(m => { if (!found.has(m[0])) carState[m[0]] = {state: "off"}; });
+    modules.forEach(m => { carState[m.address] = {state: "busy"}; });
+    renderCar();
+    let done = 0, total = 0;
+    for (const m of modules) {
+      $("#scanProg").textContent = `Reading faults ${++done} of ${modules.length}`;
+      try { const f = await api("/api/faults?addr=" + m.address); const n = f.faults.length; total += n;
+        carState[m.address] = n ? {state: "warn", n} : {state: "ok"}; }
+      catch (e) { carState[m.address] = {state: "idle"}; }
+      renderCarChip(m.address);
+    }
+    $("#scanProg").textContent = `${modules.length} modules · ${total ? total + " fault" + (total === 1 ? "" : "s") : "no faults"}`;
+  } catch (e) { toast(e.message); $("#scanProg").textContent = ""; carState = {}; renderCar(); }
+  b.disabled = false;
+}
+function renderCarChip(a) {  // update one chip in place so the others don't replay their entrance
+  const el = document.querySelector(`.chip[data-a="${a}"]`); if (!el) return renderCar();
+  const all = [GATEWAY, ...CAR.flatMap(x => x.mods)], m = all.find(x => x[0] === a) || [a, (modules.find(x => x.address === a) || {}).short || a, ""];
+  const tmp = document.createElement("div"); tmp.innerHTML = chip(m, 0); const n = tmp.firstElementChild;
+  n.style.animation = "none"; el.replaceWith(n);
+  n.onclick = () => { document.querySelector('nav button[data-tab="faults"]').click(); readFaults(a); };
+}
+$("#btnCarTest").onclick = carTest;
+renderCar();
 </script>
 </body>
 </html>
