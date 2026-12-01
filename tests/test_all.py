@@ -108,6 +108,17 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(demo, [f.to_dict() for f in self.service.FUNCTIONS],
                          "demo/mock-api.js SERVICE is stale; regenerate it from wrenchlight/service.py")
 
+    def test_unproven_never_runs(self):
+        import dataclasses
+        f = dataclasses.replace(self.service.BY_KEY["clear-all-faults"], key="t", status="unproven")
+        self.service.BY_KEY["t"] = f
+        try:
+            self.runner.check("t")
+            with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+                self.runner.run("t", "t")
+        finally:
+            del self.service.BY_KEY["t"]
+
     def test_planned_functions_refuse(self):
         self.runner.check("cbs-reset")
         with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):

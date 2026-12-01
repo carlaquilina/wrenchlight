@@ -9,8 +9,8 @@ Safety rules, in order:
 
 `status` says how far each function has come:
   ready     - commands are standard and proven; runs after the check.
-  unproven  - commands come from public sources but haven't run on an E70 yet; runs after
-              the check, and the screen says so plainly.
+  unproven  - commands come from public sources but aren't proven on an E70. Never runs:
+              Carl's rule (2026-12-01) is that nothing unproven is ever sent to a car.
   planned   - listed so people can see what's coming; can't run yet.
 """
 from __future__ import annotations
@@ -175,7 +175,7 @@ class Runner:
 
     def run(self, key: str, confirm: str) -> dict:
         f = self._get(key)
-        if f.status == "planned" or not f.steps:
+        if f.status != "ready" or not f.steps:  # only proven commands are ever sent
             raise ServiceError("%s isn't available yet." % f.title)
         if key not in self.checked:
             raise ServiceError("Run the check first.")

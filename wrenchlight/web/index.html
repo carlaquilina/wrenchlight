@@ -300,7 +300,7 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
   <section id="service">
     <div class="card">
       <h2>Service functions, adaptations and coding</h2>
-      <p class="hint" style="margin-bottom:0">These change things in the car, so each one checks the module first, asks you to confirm, and saves a backup before it sends anything. Functions marked "Coming soon" are listed so you can see what's next; they can't run yet.</p>
+      <p class="hint" style="margin-bottom:0">These change things in the car, so each one checks the module first, asks you to confirm, and saves a backup before it sends anything. Only proven commands are ever sent to the car. Functions marked "Coming soon" are listed so you can see what's next; they can't run until their commands are proven.</p>
     </div>
     <div id="svcGroups"><div class="empty">Loading…</div></div>
   </section>
@@ -575,9 +575,9 @@ async function loadService() {
   $("#svcGroups").innerHTML = Object.entries(SVC_GROUPS).map(([g, name]) => `<div class="card"><h2>${name}</h2>` +
     svcList.filter(f => f.group === g).map(f => `<div class="svc"><div>
       <b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span>
-      ${f.status === "unproven" ? '<span class="tag mil">Not yet tested on an E70</span>' : ""}
+      
       <p>${esc(f.summary)}</p></div>
-      <button class="btn" data-svc="${f.key}" ${f.status === "planned" ? "disabled" : ""}>${f.status === "planned" ? "Coming soon" : "Start…"}</button></div>`).join("") + `</div>`).join("");
+      <button class="btn" data-svc="${f.key}" ${f.status !== "ready" ? "disabled" : ""}>${f.status !== "ready" ? "Coming soon" : "Start…"}</button></div>`).join("") + `</div>`).join("");
   document.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => openService(b.dataset.svc));
 }
 async function openService(key) {
@@ -589,7 +589,7 @@ async function openService(key) {
   try { chk = await api("/api/service/check", {key}); } catch (e) { $("#svcModule").textContent = e.message; return; }
   if (!chk.ok || !chk.runnable) { $("#svcModule").textContent = chk.message; return; }
   $("#svcModule").textContent = "Found: " + chk.modules.map(m => `${m.short} (0x${m.address})`).join(", ") + ". Before you run it:";
-  const items = [...f.before, ...(f.status === "unproven" ? ["I understand this hasn't been tested on an E70 yet"] : [])];
+  const items = [...f.before];
   $("#svcBefore").innerHTML = items.map((t, i) => `<label><input type="checkbox" data-pre="${i}"> ${esc(t)}</label>`).join("");
   const boxes = [...document.querySelectorAll("[data-pre]")];
   const upd = () => { $("#svcGo").disabled = !boxes.every(b => b.checked); };
