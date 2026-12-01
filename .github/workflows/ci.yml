@@ -31,7 +31,7 @@ jobs:
   mac-app:
     strategy:
       matrix:
-        os: [macos-14, macos-13]   # Apple silicon and Intel
+        os: [macos-15, macos-15-intel]   # Apple silicon and Intel
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

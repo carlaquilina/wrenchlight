@@ -359,5 +359,102 @@ class ServerTests(unittest.TestCase):
         httpd.shutdown()
 
 
+class ShareTests(unittest.TestCase):
+    """Viewing from an iPad or phone on the same WiFi, behind a PIN."""
+
+    def test_pin_and_cookie(self):
+        from wrenchlight import server, share
+        server.LICENCE = _Licensed()
+        self.addCleanup(setattr, server, "LICENCE", None)
+        port = free_port()
+        sh = share.Share()
+        sh.start(server.RemoteHandler, port)
+        old, share.SHARE = share.SHARE, sh
+        self.addCleanup(setattr, share, "SHARE", old)
+        self.addCleanup(sh.stop)
+        base = "http://127.0.0.1:%d" % port
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *a, **k):
+                return None
+        opener = urllib.request.build_opener(NoRedirect)
+
+        def get(path, cookie=None, hdrs=None):
+            h = dict(hdrs or {})
+            if cookie:
+                h["Cookie"] = cookie
+            try:
+                with opener.open(urllib.request.Request(base + path, headers=h)) as r:
+                    return r.status, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.read()
+
+        def pin(value):
+            req = urllib.request.Request(base + "/view/pin", data=("pin=%s" % value).encode())
+            try:
+                with opener.open(req) as r:
+                    return r.status, r.headers, r.read()
+            except urllib.error.HTTPError as e:
+                return e.code, e.headers, e.read()
+
+        st = sh.status()
+        self.assertTrue(st["on"])
+        self.assertEqual(len(st["pin"]), 6)
+        # without the PIN, every page is the PIN page and the API stays shut
+        code, body = get("/api/status")
+        self.assertIn(b"6-digit PIN", body)
+        code, _, body = pin("000000" if st["pin"] != "000000" else "111111")
+        self.assertIn(b"PIN isn", body)
+        code, headers, _ = pin(st["pin"])
+        self.assertEqual(code, 303)
+        cookie = headers["Set-Cookie"].split(";")[0]
+        self.assertIn("HttpOnly", headers["Set-Cookie"])
+        code, body = get("/api/status", cookie)
+        self.assertEqual(code, 200)
+        self.assertIn("connected", json.loads(body))
+        self.assertIn(b"Wrenchlight", get("/", cookie)[1])
+        # viewers cannot switch sharing, see the PIN or touch the licence
+        self.assertEqual(get("/api/share", cookie)[0], 403)
+        # a name instead of an IP address (DNS rebinding) is refused
+        self.assertEqual(get("/api/status", cookie, {"Host": "evil.example:%d" % port})[0], 403)
+        # a made-up cookie gets the PIN page
+        self.assertIn(b"6-digit PIN", get("/api/status", "wl_view=guess")[1])
+
+    def test_lockout(self):
+        from wrenchlight import share
+        sh = share.Share()
+        sh.pin, sh.httpd = "123456", object()  # pretend it is on
+        for _ in range(5):
+            self.assertIsNone(sh.try_pin("999999"))
+        self.assertIsNone(sh.try_pin("123456"))  # locked for a minute even with the right PIN
+        sh.locked_until = 0
+        self.assertTrue(sh.try_pin("123456"))
+        sh.httpd = None
+
+    def test_share_switch(self):
+        from wrenchlight import server, share
+        server.LICENCE = _Licensed()
+        self.addCleanup(setattr, server, "LICENCE", None)
+        old_port = share.PORT
+        share.PORT = free_port()
+        self.addCleanup(setattr, share, "PORT", old_port)
+        port = free_port()
+        httpd = server.serve(port)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+        self.addCleanup(share.SHARE.stop)
+
+        def post(body):
+            req = urllib.request.Request("http://127.0.0.1:%d/api/share" % port, data=json.dumps(body).encode(),
+                                         headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req) as r:
+                return json.loads(r.read())
+        on = post({"on": True})
+        self.assertTrue(on["on"])
+        self.assertRegex(on["pin"], r"^\d{6}$")
+        off = post({"on": False})
+        self.assertEqual(off, {"on": False, "pin": "", "urls": []})
+
+
 if __name__ == "__main__":
     unittest.main()

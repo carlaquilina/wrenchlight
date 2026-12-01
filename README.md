@@ -21,9 +21,12 @@ Wrenchlight needs a licence key, bought at https://wrenchlight.tekwagon.com. Pol
 - One key works on **3 devices** registered to your email, such as the Mac and the head unit. To move it, open **Licence** at the top of the app and deactivate it on the old device.
 
 ## First run (no car needed)
-1. Unzip, then double-click **Start Wrenchlight.command**. If macOS warns about an unidentified developer, right-click the file, choose Open, then Open again.
-   If Python is missing, the file offers to install Apple's command line tools. Run it again when that finishes.
-2. Enter your licence key. Then, in the app, choose **Simulator (no car)** and click Connect. Then try Modules, Fault codes, and Live data.
+The easiest way is the setup page, https://wrenchlight.tekwagon.com/setup/, which checks the key, picks the right download and hands the key to the app.
+1. Open the Mac download and double-click **Wrenchlight**. The first time, macOS says it can't verify the app: click Done, open System Settings → Privacy & Security, scroll down, click **Open Anyway**, and confirm. It opens in your browser and quits by itself after 15 idle minutes.
+2. Enter your licence key. Then click **Try with a simulated car** and look at Modules, Fault codes, and Live data.
+
+## Viewing on an iPad or phone
+Click **Other devices** at the top of the app and turn it on. Then, on the iPad or phone (same WiFi), type the address it shows into Safari and enter the 6-digit PIN. Turning it off signs every other device out. Five wrong PINs lock it for a minute.
 
 ## With the car and the THOR adapter
 1. Plug the adapter into the OBD port (driver's footwell) and turn the ignition on. The engine can be off.

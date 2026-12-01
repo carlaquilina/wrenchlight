@@ -107,6 +107,11 @@
     if (p === "/api/misfires") { await wait(400); addLog("tx", "OBD 06 A2-A9 (misfire monitor)");
       const m = {1: [0, 0], 2: [0, 0], 3: [0, 1], 4: [0, 0], 5: [7, 4], 6: [0, 0], 7: [0, 0], 8: [1, 0]};
       return ok({cylinders: Object.entries(m).map(([c, [recent, average]]) => ({cylinder: +c, recent, average}))}); }
+    if (p === "/api/share") {
+      if (b && "on" in b) share = b.on ? {on: true, pin: "482913", urls: ["http://192.168.1.23:8766/"]} : {on: false, pin: "", urls: []};
+      return ok(share); }
     return err(404, "not found");
   };
+  let share = {on: false, pin: "", urls: []};
+  window.WL_DEMO = true;
 })();

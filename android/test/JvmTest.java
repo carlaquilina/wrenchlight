@@ -92,6 +92,61 @@ public class JvmTest {
         return c.getResponseCode();
     }
 
+    static java.net.HttpURLConnection conn(int port, String path, String cookie) throws Exception {
+        java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1:" + port + path).openConnection();
+        h.setInstanceFollowRedirects(false);
+        if (cookie != null) h.setRequestProperty("Cookie", cookie);
+        return h;
+    }
+
+    static String text(java.net.HttpURLConnection h) throws Exception {
+        InputStream in = h.getResponseCode() < 400 ? h.getInputStream() : h.getErrorStream();
+        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
+        byte[] b = new byte[4096]; int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        return o.toString("UTF-8");
+    }
+
+    static java.net.HttpURLConnection postPin(int port, String pin) throws Exception {
+        java.net.HttpURLConnection h = conn(port, "/view/pin", null);
+        h.setRequestMethod("POST"); h.setDoOutput(true);
+        h.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+        h.getOutputStream().write(("pin=" + pin).getBytes("UTF-8"));
+        return h;
+    }
+
+    static void shareChecks(ApiServer s, int port) throws Exception {
+        java.net.ServerSocket free = new java.net.ServerSocket(0); s.sharePort = free.getLocalPort(); free.close();
+        java.net.HttpURLConnection h = conn(port, "/api/share", null);
+        h.setRequestMethod("POST"); h.setDoOutput(true); h.setRequestProperty("Content-Type", "application/json");
+        h.getOutputStream().write("{\"on\":true}".getBytes("UTF-8"));
+        JSONObject st = new JSONObject(text(h));
+        String pin = st.getString("pin");
+        check(st.getBoolean("on") && pin.matches("\\d{6}"), "sharing turns on with a PIN " + st);
+        int vp = s.sharePort;
+        check(text(conn(vp, "/api/status", null)).contains("6-digit PIN"), "viewer without PIN sees the PIN page");
+        check(text(postPin(vp, pin.equals("000000") ? "111111" : "000000")).contains("PIN isn"), "wrong PIN is refused");
+        h = postPin(vp, pin);
+        String cookie = h.getHeaderField("Set-Cookie");
+        check(h.getResponseCode() == 303 && cookie != null && cookie.contains("HttpOnly"), "right PIN sets a cookie");
+        cookie = cookie.split(";")[0];
+        h = conn(vp, "/api/status", cookie);
+        check(h.getResponseCode() == 200 && text(h).contains("connected"), "viewer with cookie reads status");
+        check(conn(vp, "/api/share", cookie).getResponseCode() == 403, "viewer cannot see or switch sharing");
+        h = conn(vp, "/api/status", cookie); h.setRequestProperty("Host", "evil.example:" + vp);
+        check(h.getResponseCode() == 403, "viewer by name (rebinding) refused");
+        check(text(conn(vp, "/api/status", "wl_view=guess")).contains("6-digit PIN"), "made-up cookie gets the PIN page");
+        for (int i = 0; i < 5; i++) text(postPin(vp, "999999"));
+        check(postPin(vp, pin).getResponseCode() == 200, "five wrong PINs lock it");
+        h = conn(port, "/api/share", null);
+        h.setRequestMethod("POST"); h.setDoOutput(true); h.setRequestProperty("Content-Type", "application/json");
+        h.getOutputStream().write("{\"on\":false}".getBytes("UTF-8"));
+        check(!new JSONObject(text(h)).getBoolean("on"), "sharing turns off");
+        boolean closed = false;
+        try { conn(vp, "/", null).getResponseCode(); } catch (java.io.IOException e) { closed = true; }
+        check(closed, "viewer port closed after turning off");
+    }
+
     public static void main(String[] args) throws Exception {
         System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
         int pb = Integer.parseInt(args[0]), pe = Integer.parseInt(args[1]);
@@ -114,7 +169,8 @@ public class JvmTest {
         java.math.BigInteger mod = ((java.security.interfaces.RSAPublicKey) kp.getPublic()).getModulus();
         File lf = new File(tmp, "licence-api.json"); lf.delete();
         Licence lic = new Licence(lf, DEV, mod);
-        ApiServer s = new ApiServer(new ApiServer.Assets() { public InputStream open(String n) throws IOException { return new FileInputStream(index); } }, tmp, lic);
+        ApiServer s = new ApiServer(new ApiServer.Assets() { public InputStream open(String n) throws IOException {
+            return new FileInputStream(n.equals("pin.html") ? new File(new File(index).getParentFile(), "pin.html").getPath() : index); } }, tmp, lic);
         int port = s.start(Integer.parseInt(args[3]));
         check(httpCode(port, "/api/status") == 402, "unlicensed status is 402");
         check(httpCode(port, "/api/licence") == 200, "licence screen open");
@@ -135,6 +191,7 @@ public class JvmTest {
         so.write(("{\"mode\":\"elm327\",\"host\":\"127.0.0.1\",\"port\":" + args[1] + "}").getBytes("UTF-8")); so.close();
         JSONObject ac = s.autoConnect();
         check(ac.getBoolean("ok") && ac.getJSONArray("steps").getJSONObject(2).getString("state").equals("done"), "guided connect " + ac);
+        shareChecks(s, port);
         System.out.println("HTTP on " + port + " fails=" + fails);
         if (args.length > 4) Thread.sleep(Long.parseLong(args[4]));
         System.exit(fails == 0 ? 0 : 1);

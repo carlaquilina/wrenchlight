@@ -97,6 +97,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   <div class="brand">Wrench<span>light</span></div>
   <div id="conn" class="pill">Not connected</div>
   <div class="ro">Read-only mode</div>
+  <button class="linkbtn" id="btnShare" hidden>Other devices</button>
   <button class="linkbtn" id="btnLic">Licence</button>
 </header>
 <div id="gate">
@@ -232,6 +233,22 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   <div class="row" style="justify-content:flex-end;margin-top:14px">
     <button class="btn" id="clearCancel">Cancel</button>
     <button class="btn danger" id="clearGo">Clear faults</button>
+  </div>
+</dialog>
+<dialog id="shareDlg">
+  <h2>View on an iPad or phone</h2>
+  <p>Let another device on the same WiFi open this page in its browser. It needs the PIN below once.</p>
+  <div id="shareOff"><p class="hint">Sharing is off. Nothing else on the WiFi can reach Wrenchlight.</p></div>
+  <div id="shareOn" hidden>
+    <p>1. On the iPad or phone, open Safari or Chrome and type:</p>
+    <p id="shareUrls" style="font:600 18px ui-monospace,Menlo,monospace;user-select:all"></p>
+    <p>2. Type this PIN:</p>
+    <p id="sharePin" style="font:700 34px ui-monospace,Menlo,monospace;letter-spacing:.25em;margin:4px 0 10px"></p>
+    <p class="hint">Both devices must be on the same WiFi. In the car that is usually the THOR's WiFi or the head unit's hotspot. If the Mac asks whether Wrenchlight may accept incoming connections, choose Allow. Turning sharing off signs every other device out.</p>
+  </div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="shareClose">Close</button>
+    <button class="btn primary" id="shareToggle">Turn on</button>
   </div>
 </dialog>
 <div id="toast"></div>
@@ -411,8 +428,28 @@ $("#btnLic").onclick = async () => {
     checkLicence();
   }
 };
+// Sharing with other devices on the WiFi (only offered on the main device itself)
+const onMainDevice = ["127.0.0.1", "localhost"].includes(location.hostname) || !!window.WL_DEMO;
+function renderShare(st) {
+  $("#shareOn").hidden = !st.on; $("#shareOff").hidden = st.on;
+  $("#shareToggle").textContent = st.on ? "Turn off" : "Turn on";
+  $("#shareToggle").className = st.on ? "btn" : "btn primary";
+  $("#sharePin").textContent = st.pin || "";
+  $("#shareUrls").innerHTML = (st.urls || []).map(esc).join("<br>") || "No WiFi address found. Join a WiFi network first.";
+  $("#btnShare").textContent = st.on ? "Other devices: on" : "Other devices";
+}
+$("#btnShare").onclick = async () => {
+  try { renderShare(await api("/api/share")); $("#shareDlg").showModal(); } catch (e) { toast(e.message); }
+};
+$("#shareClose").onclick = () => $("#shareDlg").close();
+$("#shareToggle").onclick = async () => {
+  const b = $("#shareToggle"); b.disabled = true;
+  try { renderShare(await api("/api/share", {on: $("#shareOn").hidden})); } catch (e) { toast(e.message); }
+  b.disabled = false;
+};
 let started = false;
-async function start() { if (started) return; started = true; setStatus(await api("/api/status")); pollLog(); }
+async function start() { if (started) return; started = true; setStatus(await api("/api/status")); pollLog();
+  if (onMainDevice) { $("#btnShare").hidden = false; api("/api/share").then(renderShare).catch(() => {}); } }
 // Hand-over from the website's setup page: http://127.0.0.1:8765/#key=XXXX activates automatically.
 async function keyFromLink() {
   const m = /[#&]key=([A-Za-z0-9_-]{8,100})/.exec(location.hash);

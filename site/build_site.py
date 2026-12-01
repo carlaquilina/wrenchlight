@@ -1,5 +1,5 @@
 """Builds site/public for wrenchlight.tekwagon.com: landing page, online demo, downloads.
-Usage: python3 site/build_site.py <path-to-apk> <path-to-mac-zip>"""
+Usage: python3 site/build_site.py <path-to-apk> <mac-arm64-zip> <mac-x86_64-zip>"""
 import os
 import shutil
 import subprocess
@@ -25,9 +25,10 @@ shutil.copy(os.path.join(here, "setup.html"), os.path.join(dist, "setup", "index
 shutil.copy(os.path.join(here, "vercel.json"), os.path.join(dist, "vercel.json"))
 open(os.path.join(dist, "robots.txt"), "w").write("User-agent: *\nDisallow: /\n")
 # Downloads are public: both apps refuse to work without an activated licence key.
-apk, mac_zip = sys.argv[1], sys.argv[2]
+apk, mac_arm, mac_intel = sys.argv[1], sys.argv[2], sys.argv[3]
 shutil.copy(apk, os.path.join(dist, "downloads", "wrenchlight-android-0.3.apk"))
-shutil.copy(mac_zip, os.path.join(dist, "downloads", "wrenchlight-mac-0.3.zip"))
+shutil.copy(mac_arm, os.path.join(dist, "downloads", "wrenchlight-mac-0.3-arm64.zip"))
+shutil.copy(mac_intel, os.path.join(dist, "downloads", "wrenchlight-mac-0.3-x86_64.zip"))
 shutil.copytree(os.path.join(here, "api"), os.path.join(dist, "api"))
 shutil.copy(os.path.join(here, "icon.svg"), os.path.join(dist, "icon.svg"))
 print("built", dist)

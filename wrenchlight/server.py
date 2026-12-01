@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, guide, probe as probe_mod
+from . import __version__, guide, probe as probe_mod, share
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -149,6 +149,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"app": "wrenchlight", "version": __version__, "licensed": st["licensed"]})
             if u.path == "/api/licence":
                 return self._json(licence().status())
+            if u.path == "/api/share":
+                return self._json(share.SHARE.status())
             if u.path in ("/", "/index.html"):
                 with open(os.path.join(WEB, "index.html"), "rb") as f:
                     return self._send(200, f.read(), "text/html; charset=utf-8")
@@ -188,6 +190,12 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.disconnect()
                 licence().deactivate()
                 return self._json(licence().status())
+            if u.path == "/api/share":
+                if b.get("on"):
+                    share.SHARE.start(RemoteHandler)
+                else:
+                    share.SHARE.stop()
+                return self._json(share.SHARE.status())
             if u.path == "/api/autoconnect":
                 r = guide.auto_connect(STATE, log=lambda m: STATE.add_log("probe", m))
                 r["status"] = STATE.status()
@@ -223,6 +231,44 @@ class Handler(BaseHTTPRequestHandler):
                 Unlicensed: 402, LicenceError: 400}.get(type(e), 500)
         STATE.add_log("error", "%s: %s" % (type(e).__name__, e))
         self._json({"error": str(e) or type(e).__name__}, kind)
+
+
+class RemoteHandler(Handler):
+    """Viewers on the WiFi (iPad, phone). They need the PIN once, then a cookie."""
+
+    def _foreign(self, path: str) -> bool:
+        if not share.is_ip_host(self.headers.get("Host")):
+            return True  # only reachable by IP address, which stops DNS-rebinding tricks
+        origin = self.headers.get("Origin")
+        if origin and urlparse(origin).netloc != self.headers.get("Host"):
+            return True
+        return path.startswith("/api/share") or path.startswith("/api/licence/")
+
+    def _viewer_ok(self) -> bool:
+        return share.SHARE.allowed(self.headers.get("Cookie"))
+
+    def do_GET(self) -> None:
+        if not self._viewer_ok():
+            return self._send(200, share.pin_page(), "text/html; charset=utf-8")
+        super().do_GET()
+
+    def do_POST(self) -> None:
+        if urlparse(self.path).path == "/view/pin":
+            n = int(self.headers.get("Content-Length") or 0)
+            form = dict(p.split("=", 1) for p in self.rfile.read(min(n, 200)).decode().split("&") if "=" in p)
+            token = share.SHARE.try_pin(form.get("pin", ""))
+            if not token:
+                return self._send(200, share.pin_page("That PIN isn't right. Check it on the main device."),
+                                  "text/html; charset=utf-8")
+            self.send_response(303)
+            self.send_header("Set-Cookie", "%s=%s; Path=/; HttpOnly; SameSite=Strict" % (share.COOKIE, token))
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if not self._viewer_ok():
+            return self._json({"error": "Enter the PIN first"}, 403)
+        super().do_POST()
 
 
 def serve(port: int = 8765) -> ThreadingHTTPServer:
