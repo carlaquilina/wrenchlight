@@ -1,4 +1,4 @@
-"""Builds site/dist for wrenchlight.tekwagon.com: landing page, online demo, downloads.
+"""Builds site/public for wrenchlight.tekwagon.com: landing page, online demo, downloads.
 Usage: python3 site/build_site.py <path-to-apk> <path-to-mac-zip> <path-to-icon.png>"""
 import os
 import shutil
@@ -7,7 +7,7 @@ import sys
 
 here = os.path.dirname(os.path.abspath(__file__))
 root = os.path.dirname(here)
-dist = os.path.join(here, "dist")
+dist = os.path.join(here, "public")
 shutil.rmtree(dist, ignore_errors=True)
 os.makedirs(os.path.join(dist, "demo"))
 os.makedirs(os.path.join(dist, "downloads"))

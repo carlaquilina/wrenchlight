@@ -5,4 +5,4 @@ android/tools/
 *.p12
 *.apk
 .DS_Store
-site/dist/
+!site/public/downloads/*.apk
