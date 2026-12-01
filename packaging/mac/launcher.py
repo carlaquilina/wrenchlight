@@ -5,6 +5,7 @@ If it is already running, it just opens the browser. It quits by itself 15 minut
 the last Wrenchlight tab is closed, so there is nothing to stop by hand.
 """
 import json
+import sys
 import threading
 import time
 import urllib.request
@@ -25,7 +26,25 @@ def already_running() -> bool:
         return False
 
 
+def check_online() -> int:
+    """For the build check: can the bundled app make an HTTPS call to the licence server?"""
+    from wrenchlight import licence
+    try:
+        licence._post("/api/check", {"key": "WRENCH-SELFTEST-0000"})
+    except licence.LicenceError as e:
+        msg = str(e)
+        if "reach" in msg or "secure connection" in msg:
+            print("FAIL", msg)
+            return 1
+        print("OK (server answered: %s)" % msg)
+        return 0
+    print("OK")
+    return 0
+
+
 def main() -> None:
+    if "--check-online" in sys.argv:
+        sys.exit(check_online())
     if already_running():
         webbrowser.open(URL)
         return

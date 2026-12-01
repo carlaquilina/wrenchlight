@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import platform
+import ssl
 import subprocess
 import time
 import urllib.error
@@ -92,11 +93,33 @@ def device_id() -> str:
     return hashlib.sha256(("wrenchlight:" + raw).encode()).hexdigest()[:32]
 
 
+_CTX = None
+
+
+def _ssl_context() -> ssl.SSLContext:
+    """Trusted certificates for HTTPS. A bundled Python (the Mac app) may ship without any,
+    so fall back to certifi if present, then to the system list macOS keeps at /etc/ssl/cert.pem."""
+    global _CTX
+    if _CTX is None:
+        ctx = ssl.create_default_context()
+        if not ctx.cert_store_stats().get("x509_ca"):
+            try:
+                import certifi  # type: ignore
+                ctx.load_verify_locations(certifi.where())
+            except Exception:  # noqa: BLE001
+                for path in ("/etc/ssl/cert.pem", "/private/etc/ssl/cert.pem", "/etc/ssl/certs/ca-certificates.crt"):
+                    if os.path.exists(path):
+                        ctx.load_verify_locations(path)
+                        break
+        _CTX = ctx
+    return _CTX
+
+
 def _post(path: str, body: dict, timeout: float = 12) -> dict:
     req = urllib.request.Request(BASE_URL + path, data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"}, method="POST")
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
         try:
@@ -106,6 +129,10 @@ def _post(path: str, body: dict, timeout: float = 12) -> dict:
         raise LicenceError(j.get("error") or "The licence server said no (HTTP %d)." % e.code,
                            revoked=bool(j.get("revoked"))) from e
     except (urllib.error.URLError, OSError) as e:
+        reason = getattr(e, "reason", e)
+        if isinstance(reason, ssl.SSLError):
+            raise LicenceError("Couldn't make a secure connection to the licence server (%s). "
+                               "Check the Mac's date and time are right, then try again." % reason) from e
         raise LicenceError("Can't reach the licence server. Activation needs internet once; "
                            "connect to your normal WiFi and try again.") from e
 
