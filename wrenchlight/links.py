@@ -1,0 +1,343 @@
+"""Ways of talking to the car.
+
+* BmwFastTcpLink  - the adapter passes raw BMW-FAST telegrams over TCP, the
+                    same bytes an INPA K+DCAN cable carries.
+* ElmTcpLink      - the adapter speaks ELM327 AT commands over TCP (what
+                    BimmerLink/BimmerCode use with generic WiFi dongles).
+* SimLink         - an in-process simulated E70, for testing without a car.
+
+Which of the first two the THOR adapter uses is not documented; the probe
+(probe.py) finds out. Every link enforces the read-only guard below.
+"""
+from __future__ import annotations
+
+import re
+import socket
+import threading
+import time
+from typing import Callable
+
+from . import telegram as tg
+
+# KWP2000 services allowed without an explicit write permission.
+READ_ONLY_SERVICES = {
+    0x1A,  # ReadEcuIdentification
+    0x18,  # ReadDTCByStatus
+    0x17,  # ReadStatusOfDTC
+    0x21,  # ReadDataByLocalIdentifier
+    0x22,  # ReadDataByCommonIdentifier
+    0x3E,  # TesterPresent
+}
+CLEAR_SERVICE = 0x14  # ClearDiagnosticInformation - needs allow_clear=True
+OBD_READ_MODES = {0x01, 0x03, 0x07, 0x09}  # Mode 04 (clear) deliberately absent
+
+OBD_FUNCTIONAL = 0x33
+
+LogFn = Callable[[str, str], None]
+
+
+class GuardError(PermissionError):
+    pass
+
+
+class LinkError(IOError):
+    pass
+
+
+class Link:
+    name = "link"
+
+    def __init__(self, log: LogFn | None = None) -> None:
+        self.log: LogFn = log or (lambda d, t: None)
+        self.lock = threading.RLock()
+
+    # public, guarded -----------------------------------------------------
+    def kwp(self, target: int, payload: bytes, timeout: float = 2.0,
+            allow_clear: bool = False) -> bytes:
+        payload = bytes(payload)
+        sid = payload[0]
+        if sid not in READ_ONLY_SERVICES and not (sid == CLEAR_SERVICE and allow_clear):
+            raise GuardError("Service 0x%02X blocked by read-only guard" % sid)
+        with self.lock:
+            return self._kwp(target, payload, timeout)
+
+    def obd(self, payload: bytes, timeout: float = 1.0) -> list[bytes]:
+        payload = bytes(payload)
+        if payload[0] not in OBD_READ_MODES:
+            raise GuardError("OBD mode 0x%02X blocked by read-only guard" % payload[0])
+        with self.lock:
+            return self._obd(payload, timeout)
+
+    def close(self) -> None:
+        pass
+
+    # implemented by subclasses ------------------------------------------
+    def _kwp(self, target: int, payload: bytes, timeout: float) -> bytes:
+        raise NotImplementedError
+
+    def _obd(self, payload: bytes, timeout: float) -> list[bytes]:
+        raise NotImplementedError
+
+
+def _is_pending(resp: bytes, sid: int) -> bool:
+    return len(resp) >= 3 and resp[0] == 0x7F and resp[1] == sid and resp[2] == 0x78
+
+
+# ---------------------------------------------------------------------------
+class SimLink(Link):
+    name = "simulator"
+
+    def __init__(self, car=None, log: LogFn | None = None) -> None:
+        super().__init__(log)
+        from .simulator import SimulatedE70
+        self.car = car or SimulatedE70()
+
+    def _kwp(self, target, payload, timeout):
+        self.log("tx", tg.encode(target, payload).hex(" ").upper())
+        resp = self.car.handle_kwp(target, payload)
+        if resp is None:
+            raise TimeoutError("no answer from 0x%02X" % target)
+        self.log("rx", tg.encode(tg.TESTER, resp, target).hex(" ").upper())
+        return resp
+
+    def _obd(self, payload, timeout):
+        self.log("tx", "OBD " + payload.hex(" ").upper())
+        out = self.car.handle_obd(payload)
+        for p in out:
+            self.log("rx", "OBD " + p.hex(" ").upper())
+        return out
+
+
+# ---------------------------------------------------------------------------
+class _TcpMixin:
+    sock: socket.socket
+
+    def _connect(self, host: str, port: int, timeout: float = 4.0) -> None:
+        try:
+            self.sock = socket.create_connection((host, port), timeout=timeout)
+        except OSError as e:
+            raise LinkError("Could not reach %s:%d (%s)" % (host, port, e)) from e
+        self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+    def _recv(self, deadline: float) -> bytes:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return b""
+        self.sock.settimeout(remaining)
+        try:
+            chunk = self.sock.recv(4096)
+        except socket.timeout:
+            return b""
+        if not chunk:
+            raise LinkError("adapter closed the connection")
+        return chunk
+
+    def close(self) -> None:
+        try:
+            self.sock.close()
+        except Exception:
+            pass
+
+
+class BmwFastTcpLink(_TcpMixin, Link):
+    name = "bmw-fast"
+
+    def __init__(self, host: str, port: int, log: LogFn | None = None) -> None:
+        Link.__init__(self, log)
+        self.host, self.port = host, port
+        self._connect(host, port)
+        self.dec = tg.StreamDecoder()
+
+    def _send(self, raw: bytes) -> None:
+        self.log("tx", raw.hex(" ").upper())
+        self.sock.sendall(raw)
+
+    def _collect(self, deadline: float) -> list[tg.Telegram]:
+        chunk = self._recv(deadline)
+        tels = self.dec.feed(chunk) if chunk else []
+        for t in tels:
+            self.log("rx", t.hex())
+        return tels
+
+    def _kwp(self, target, payload, timeout):
+        sent = tg.encode(target, payload)
+        self._send(sent)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for t in self._collect(deadline):
+                if t.source == tg.TESTER:  # echo of our own frame
+                    continue
+                if t.source != target:
+                    continue
+                if _is_pending(t.data, payload[0]):
+                    deadline = time.monotonic() + 5.0
+                    continue
+                return t.data
+        raise TimeoutError("no answer from 0x%02X" % target)
+
+    def _obd(self, payload, timeout):
+        # Experimental: functional OBD request through the BMW-FAST framing.
+        raw = bytearray(tg.encode(OBD_FUNCTIONAL, payload))
+        raw[0] = 0xC0 | len(payload)
+        raw[-1] = tg.checksum(bytes(raw[:-1]))
+        self._send(bytes(raw))
+        out: list[bytes] = []
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            for t in self._collect(deadline):
+                if t.source != tg.TESTER and t.data and t.data[0] == payload[0] + 0x40:
+                    out.append(t.data)
+                    deadline = min(deadline, time.monotonic() + 0.15)
+        return out
+
+
+class ElmTcpLink(_TcpMixin, Link):
+    """ELM327-compatible adapter. BMW modules are reached with ISO-TP using
+    BMW's extended addressing: tester sends on CAN ID 0x6F1 with the module
+    address as the first data byte; the module answers on 0x600 + address.
+    """
+
+    name = "elm327"
+    _HEX = re.compile(r"^[0-9A-F]+$")
+
+    def __init__(self, host: str, port: int, log: LogFn | None = None) -> None:
+        Link.__init__(self, log)
+        self.host, self.port = host, port
+        self._connect(host, port)
+        self.mode: tuple | None = None
+        self.version = ""
+        self._init()
+
+    # -- low level -------------------------------------------------------
+    def cmd(self, text: str, timeout: float = 2.0) -> list[str]:
+        self.log("tx", text)
+        self.sock.sendall((text + "\r").encode("ascii"))
+        buf = b""
+        deadline = time.monotonic() + timeout
+        while b">" not in buf:
+            chunk = self._recv(deadline)
+            if not chunk:
+                break
+            buf += chunk
+        text_out = buf.decode("ascii", "replace").replace(">", "")
+        lines = [ln.strip() for ln in re.split(r"[\r\n]+", text_out) if ln.strip()]
+        for ln in lines:
+            self.log("rx", ln)
+        return lines
+
+    def _init(self) -> None:
+        lines = self.cmd("ATZ", 3.0)
+        self.version = next((ln for ln in lines if "ELM" in ln.upper()), "")
+        for c in ("ATE0", "ATL0", "ATS0", "ATSP6", "ATST32"):
+            self.cmd(c)
+
+    def _set_mode(self, mode: tuple) -> None:
+        if self.mode == mode:
+            return
+        if mode[0] == "bmw":
+            target = mode[1]
+            for c in ("ATCAF0", "ATH1", "ATSH6F1", "ATCRA6%02X" % target):
+                self.cmd(c)
+        else:
+            for c in ("ATAR", "ATCAF1", "ATH0", "ATSH7DF"):
+                self.cmd(c)
+        self.mode = mode
+
+    def _frames(self, lines: list[str]) -> list[bytes]:
+        out = []
+        for ln in lines:
+            s = ln.replace(" ", "").upper()
+            # 11-bit header (3 hex digits) followed by whole data bytes
+            if not self._HEX.match(s) or len(s) < 5 or len(s) % 2 == 0:
+                continue
+            out.append(bytes.fromhex(s[3:]))
+        return out
+
+    def _send_frame(self, data: bytes, timeout: float) -> list[bytes]:
+        return self._frames(self.cmd(data.hex().upper(), timeout))
+
+    # -- BMW over ISO-TP with extended addressing -------------------------
+    def _kwp(self, target, payload, timeout):
+        self._set_mode(("bmw", target))
+        n = len(payload)
+        if n <= 6:
+            frames = self._send_frame(bytes([target, n]) + payload, timeout)
+        else:
+            frames = self._send_frame(bytes([target, 0x10 | (n >> 8), n & 0xFF]) + payload[:5], timeout)
+            sent = 5
+            seq = 1
+            fc = next((f for f in frames if len(f) >= 2 and f[1] >> 4 == 3), None)
+            if fc is None:
+                raise TimeoutError("no flow control from 0x%02X" % target)
+            frames = []
+            while sent < n:
+                chunk = payload[sent:sent + 6]
+                frames = self._send_frame(bytes([target, 0x20 | (seq & 0x0F)]) + chunk, timeout)
+                sent += len(chunk)
+                seq += 1
+        deadline = time.monotonic() + timeout
+        while True:
+            resp = self._reassemble(target, frames, deadline)
+            if resp is None:
+                raise TimeoutError("no answer from 0x%02X" % target)
+            if _is_pending(resp, payload[0]):
+                deadline = time.monotonic() + 5.0
+                frames = self._wait_more(deadline)
+                continue
+            return resp
+
+    def _wait_more(self, deadline: float) -> list[bytes]:
+        # After a "response pending" the ELM may already be back at its prompt;
+        # read whatever else the module sends before the deadline.
+        lines = []
+        buf = b""
+        while time.monotonic() < deadline:
+            chunk = self._recv(min(deadline, time.monotonic() + 0.5))
+            if not chunk:
+                break
+            buf += chunk
+        if buf:
+            lines = [ln.strip() for ln in re.split(r"[\r\n>]+", buf.decode("ascii", "replace")) if ln.strip()]
+            for ln in lines:
+                self.log("rx", ln)
+        return self._frames(lines)
+
+    def _reassemble(self, target: int, frames: list[bytes], deadline: float) -> bytes | None:
+        frames = [f for f in frames if f and f[0] == tg.TESTER]
+        if not frames:
+            return None
+        first = frames[0]
+        kind = first[1] >> 4
+        if kind == 0:
+            return first[2:2 + (first[1] & 0x0F)]
+        if kind != 1:
+            return None
+        total = ((first[1] & 0x0F) << 8) | first[2]
+        data = bytearray(first[3:])
+        rest = frames[1:]
+        if len(data) < total and not rest:
+            rest = self._send_frame(bytes([target, 0x30, 0x00, 0x00]), max(0.5, deadline - time.monotonic()))
+            rest = [f for f in rest if f and f[0] == tg.TESTER]
+        for f in rest:
+            if f[1] >> 4 == 2:
+                data.extend(f[2:])
+        if len(data) < total:
+            raise LinkError("incomplete multi-frame answer (%d of %d bytes)" % (len(data), total))
+        return bytes(data[:total])
+
+    # -- generic OBD-II ----------------------------------------------------
+    def _obd(self, payload, timeout):
+        self._set_mode(("obd",))
+        lines = self.cmd(payload.hex().upper(), timeout)
+        out: list[bytes] = []
+        multi = bytearray()
+        for ln in lines:
+            s = ln.replace(" ", "").upper()
+            m = re.match(r"^([0-9A-F]):([0-9A-F]+)$", s)
+            if m:
+                multi.extend(bytes.fromhex(m.group(2)))
+            elif self._HEX.match(s) and len(s) % 2 == 0 and len(s) >= 4:
+                out.append(bytes.fromhex(s))
+        if multi:
+            out.append(bytes(multi))
+        return [p for p in out if p and p[0] == payload[0] + 0x40]

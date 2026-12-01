@@ -1,0 +1,109 @@
+package app.wrenchlight.core;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+public final class Diag {
+    public interface Progress { void update(int done, int total); }
+
+    public static class DiagException extends IOException {
+        DiagException(String m) { super(m); }
+    }
+
+    private final Link link;
+    private final Map<String, String> notes;
+
+    public Diag(Link link, Map<String, String> notes) { this.link = link; this.notes = notes; }
+
+    private static String nrc(int c) {
+        switch (c) {
+            case 0x10: return "general reject";
+            case 0x11: return "service not supported";
+            case 0x12: return "sub-function not supported";
+            case 0x21: return "busy, repeat request";
+            case 0x22: return "conditions not correct";
+            case 0x31: return "request out of range";
+            case 0x33: return "security access denied";
+            default: return "unknown";
+        }
+    }
+
+    private static byte[] check(byte[] r, int sid) throws DiagException {
+        if (r.length > 0 && (r[0] & 0xFF) == 0x7F) {
+            int c = r.length > 2 ? r[2] & 0xFF : 0;
+            throw new DiagException(String.format("Module refused 0x%02X: %s (NRC %02X)", sid, nrc(c), c));
+        }
+        if (r.length == 0 || (r[0] & 0xFF) != sid + 0x40) throw new DiagException("Unexpected answer: " + Hex.of(r));
+        return r;
+    }
+
+    public JSONObject identify(int a, long timeoutMs) throws IOException, JSONException {
+        byte[] r;
+        try {
+            r = link.kwp(a, Hex.bytes(0x1A, 0x80), timeoutMs, false);
+        } catch (Link.LinkTimeout e) {
+            return null;
+        }
+        String[] m = Modules.E70.get(a);
+        JSONObject o = new JSONObject();
+        o.put("address", String.format("%02X", a));
+        o.put("short", m != null ? m[0] : "?");
+        o.put("name", m != null ? m[1] : "Unknown module");
+        o.put("known", m != null);
+        if (r.length > 0 && (r[0] & 0xFF) == 0x5A) {
+            byte[] body = Hex.slice(r, 2, r.length);
+            o.put("ident_hex", Hex.of(body));
+            o.put("ident_text", Hex.printable(body));
+        } else {
+            o.put("ident_hex", Hex.of(r));
+            o.put("ident_text", "");
+        }
+        return o;
+    }
+
+    public JSONArray scan(boolean full, Progress p) throws IOException, JSONException {
+        List<Integer> addrs = new ArrayList<Integer>();
+        if (full) { for (int a = 0; a < 0x100; a++) addrs.add(a); } else addrs.addAll(Modules.E70.keySet());
+        addrs.remove(Integer.valueOf(0xF1)); addrs.remove(Integer.valueOf(0x33));
+        addrs.remove(Integer.valueOf(0xDF)); addrs.remove(Integer.valueOf(0xEF));
+        JSONArray found = new JSONArray();
+        for (int i = 0; i < addrs.size(); i++) {
+            if (p != null) p.update(i + 1, addrs.size());
+            JSONObject o = identify(addrs.get(i), full ? 350 : 600);
+            if (o != null) found.put(o);
+        }
+        return found;
+    }
+
+    public JSONArray readFaults(int a) throws IOException, JSONException {
+        return Dtc.parseKwp(check(link.kwp(a, Hex.bytes(0x18, 0x02, 0xFF, 0xFF), 2000, false), 0x18), notes);
+    }
+
+    public void clearFaults(int a) throws IOException {
+        check(link.kwp(a, Hex.bytes(0x14, 0xFF, 0xFF), 3000, true), 0x14);
+    }
+
+    public JSONArray obdFaults() throws IOException, JSONException {
+        return Dtc.parseMode03(link.obd(Hex.bytes(0x03), 1500));
+    }
+
+    public JSONArray live() throws IOException, JSONException {
+        JSONArray out = new JSONArray();
+        for (LiveData.Pid p : LiveData.PIDS) {
+            Double v = null;
+            try {
+                for (byte[] r : link.obd(Hex.bytes(0x01, p.pid), 800)) { v = LiveData.decode(p, r); if (v != null) break; }
+            } catch (Link.LinkTimeout ignored) {}
+            JSONObject o = new JSONObject();
+            o.put("key", p.key); o.put("name", p.name); o.put("unit", p.unit);
+            o.put("value", v == null ? JSONObject.NULL : v); o.put("lo", p.lo); o.put("hi", p.hi);
+            out.put(o);
+        }
+        return out;
+    }
+}

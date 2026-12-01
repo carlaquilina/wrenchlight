@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+android/build/
+android/tools/
+*.p12
+*.apk
+.DS_Store

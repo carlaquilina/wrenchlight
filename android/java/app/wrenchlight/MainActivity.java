@@ -1,0 +1,63 @@
+package app.wrenchlight;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.view.WindowManager;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import app.wrenchlight.core.ApiServer;
+import app.wrenchlight.core.Net;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+
+/** Hosts the engine on 127.0.0.1 and shows the same screens as the Mac version in a WebView. */
+public class MainActivity extends Activity {
+    private static ApiServer server;
+    private static int port;
+    private WebView web;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Net.binder = new WifiBinder(this);
+        try {
+            startServer();
+        } catch (IOException e) {
+            android.widget.TextView t = new android.widget.TextView(this);
+            t.setText("Wrenchlight could not start: " + e.getMessage());
+            setContentView(t);
+            return;
+        }
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        web.setWebViewClient(new WebViewClient());
+        web.loadUrl("http://127.0.0.1:" + port + "/");
+        setContentView(web);
+    }
+
+    private synchronized void startServer() throws IOException {
+        if (server != null) return;
+        File dir = getExternalFilesDir(null);
+        if (dir == null) dir = getFilesDir();
+        final android.content.res.AssetManager am = getAssets();
+        server = new ApiServer(new ApiServer.Assets() {
+            public InputStream open(String name) throws IOException { return am.open(name); }
+        }, dir);
+        try {
+            port = server.start(8765);
+        } catch (IOException busy) {
+            port = server.start(0);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+}

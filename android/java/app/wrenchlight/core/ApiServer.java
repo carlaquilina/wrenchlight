@@ -1,0 +1,253 @@
+package app.wrenchlight.core;
+
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URLDecoder;
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/** Serves the same screens and JSON API as the Mac version, on 127.0.0.1 only. */
+public final class ApiServer {
+    public interface Assets { InputStream open(String name) throws IOException; }
+
+    public static final String VERSION = "0.1.0";
+    private final Assets assets;
+    private final File dataDir;
+    private ServerSocket server;
+    private volatile Link link;
+    private volatile Diag diag;
+    private final ArrayDeque<JSONObject> log = new ArrayDeque<JSONObject>();
+    private int seq;
+    private volatile int scanDone, scanTotal;
+
+    public final Link.Log logger = new Link.Log() {
+        public void add(String d, String t) { addLog(d, t); }
+    };
+
+    public ApiServer(Assets assets, File dataDir) { this.assets = assets; this.dataDir = dataDir; }
+
+    public int start(int port) throws IOException {
+        server = new ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"));
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                while (!server.isClosed()) {
+                    try {
+                        final Socket c = server.accept();
+                        Thread h = new Thread(new Runnable() { public void run() { handle(c); } });
+                        h.setDaemon(true);
+                        h.start();
+                    } catch (IOException e) {
+                        if (server.isClosed()) return;
+                    }
+                }
+            }
+        }, "wrenchlight-http");
+        t.setDaemon(true);
+        t.start();
+        return server.getLocalPort();
+    }
+
+    public void stop() {
+        try { if (server != null) server.close(); } catch (IOException ignored) {}
+        disconnect();
+    }
+
+    synchronized void addLog(String d, String text) {
+        try {
+            JSONObject e = new JSONObject();
+            e.put("n", ++seq);
+            e.put("t", new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date()));
+            e.put("d", d);
+            e.put("text", text);
+            log.addLast(e);
+            while (log.size() > 600) log.removeFirst();
+        } catch (JSONException ignored) {}
+    }
+
+    private synchronized JSONArray logAfter(int after) throws JSONException {
+        JSONArray a = new JSONArray();
+        for (Iterator<JSONObject> it = log.iterator(); it.hasNext();) {
+            JSONObject e = it.next();
+            if (e.getInt("n") > after) a.put(e);
+        }
+        return a;
+    }
+
+    private JSONObject status() throws JSONException {
+        JSONObject o = new JSONObject();
+        Link l = link;
+        o.put("connected", l != null);
+        o.put("mode", l == null ? JSONObject.NULL : l.name());
+        o.put("version", VERSION);
+        return o;
+    }
+
+    private void disconnect() {
+        Link l = link;
+        if (l != null) { l.close(); addLog("info", "Disconnected"); }
+        link = null; diag = null;
+    }
+
+    private Map<String, String> loadNotes() {
+        Map<String, String> m = new HashMap<String, String>();
+        try {
+            File f = new File(dataDir, "notes.json");
+            if (!f.exists()) return m;
+            InputStream in = new FileInputStream(f);
+            JSONObject o = new JSONObject(new String(readAll(in), "UTF-8"));
+            in.close();
+            for (Iterator<?> it = o.keys(); it.hasNext();) { String k = (String) it.next(); m.put(k, o.optString(k)); }
+        } catch (Exception ignored) {}
+        return m;
+    }
+
+    private Diag needDiag() throws IOException {
+        Diag d = diag;
+        if (d == null) throw new IOException("Not connected");
+        return d;
+    }
+
+    // ---- HTTP plumbing -----------------------------------------------------
+    private static byte[] readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) o.write(b, 0, n);
+        return o.toByteArray();
+    }
+
+    private static String readLine(InputStream in) throws IOException {
+        StringBuilder s = new StringBuilder();
+        int c;
+        while ((c = in.read()) >= 0) {
+            if (c == '\n') break;
+            if (c != '\r') s.append((char) c);
+        }
+        return s.toString();
+    }
+
+    private static void respond(OutputStream out, int code, String type, byte[] body) throws IOException {
+        String head = "HTTP/1.1 " + code + " " + (code == 200 ? "OK" : "Error") + "\r\n"
+            + "Content-Type: " + type + "\r\nContent-Length: " + body.length + "\r\n"
+            + "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
+        out.write(head.getBytes("UTF-8"));
+        out.write(body);
+        out.flush();
+    }
+
+    private void handle(Socket c) {
+        try {
+            InputStream in = new BufferedInputStream(c.getInputStream());
+            OutputStream out = c.getOutputStream();
+            String[] req = readLine(in).split(" ");
+            if (req.length < 2) { c.close(); return; }
+            int len = 0;
+            String h;
+            while ((h = readLine(in)).length() > 0) {
+                int i = h.indexOf(':');
+                if (i > 0 && h.substring(0, i).trim().equalsIgnoreCase("Content-Length")) len = Integer.parseInt(h.substring(i + 1).trim());
+            }
+            byte[] body = new byte[len];
+            int got = 0;
+            while (got < len) { int n = in.read(body, got, len - got); if (n < 0) break; got += n; }
+            String path = req[1], query = "";
+            int q = path.indexOf('?');
+            if (q >= 0) { query = path.substring(q + 1); path = path.substring(0, q); }
+            Map<String, String> qs = new HashMap<String, String>();
+            for (String kv : query.split("&")) {
+                int e = kv.indexOf('=');
+                if (e > 0) qs.put(kv.substring(0, e), URLDecoder.decode(kv.substring(e + 1), "UTF-8"));
+            }
+            if (path.equals("/") || path.equals("/index.html")) {
+                InputStream a = assets.open("index.html");
+                respond(out, 200, "text/html; charset=utf-8", readAll(a));
+                a.close();
+            } else {
+                int[] code = {200};
+                Object res;
+                try {
+                    JSONObject b = len > 0 ? new JSONObject(new String(body, "UTF-8")) : new JSONObject();
+                    res = route(req[0], path, qs, b, code);
+                } catch (Exception e) {
+                    code[0] = e instanceof Link.GuardException ? 403 : e instanceof Link.LinkTimeout ? 504
+                        : e instanceof Diag.DiagException ? 422 : 502;
+                    String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    addLog("error", e.getClass().getSimpleName() + ": " + msg);
+                    JSONObject err = new JSONObject();
+                    err.put("error", msg);
+                    res = err;
+                }
+                respond(out, code[0], "application/json", res.toString().getBytes("UTF-8"));
+            }
+            c.close();
+        } catch (Exception e) {
+            try { c.close(); } catch (IOException ignored) {}
+        }
+    }
+
+    private static JSONObject obj(String k, Object v) throws JSONException { JSONObject o = new JSONObject(); o.put(k, v); return o; }
+
+    private Object route(String method, String path, Map<String, String> q, JSONObject b, int[] code) throws Exception {
+        if (method.equals("GET")) {
+            if (path.equals("/api/status")) return status();
+            if (path.equals("/api/log")) return logAfter(q.containsKey("after") ? Integer.parseInt(q.get("after")) : 0);
+            if (path.equals("/api/faults")) return obj("faults", needDiag().readFaults(Integer.parseInt(q.get("addr"), 16)));
+            if (path.equals("/api/obd-faults")) return obj("faults", needDiag().obdFaults());
+            if (path.equals("/api/live")) return obj("values", needDiag().live());
+            if (path.equals("/api/scan-progress")) { JSONObject o = obj("done", scanDone); o.put("total", scanTotal); return o; }
+        } else {
+            if (path.equals("/api/connect")) {
+                disconnect();
+                String mode = b.optString("mode", "simulator"), host = b.optString("host", "");
+                int port = b.optInt("port", 0);
+                Link l;
+                if (mode.equals("simulator")) l = new SimLink(logger);
+                else if (mode.equals("bmw-fast")) l = new BmwFastLink(host, port, logger);
+                else if (mode.equals("elm327")) l = new ElmLink(host, port, logger);
+                else throw new IOException("unknown mode " + mode);
+                link = l; diag = new Diag(l, loadNotes());
+                addLog("info", "Connected: " + mode + (mode.equals("simulator") ? "" : " " + host + ":" + port));
+                return status();
+            }
+            if (path.equals("/api/disconnect")) { disconnect(); return status(); }
+            if (path.equals("/api/scan")) {
+                scanDone = 0; scanTotal = 0;
+                return obj("modules", needDiag().scan(b.optBoolean("full", false), new Diag.Progress() {
+                    public void update(int d, int t) { scanDone = d; scanTotal = t; }
+                }));
+            }
+            if (path.equals("/api/clear")) {
+                if (!"CLEAR".equals(b.optString("confirm"))) { code[0] = 400; return obj("error", "Clearing needs confirmation"); }
+                int a = Integer.parseInt(b.getString("addr"), 16);
+                addLog("info", String.format("User confirmed clearing faults in module %02X", a));
+                needDiag().clearFaults(a);
+                return obj("ok", true);
+            }
+            if (path.equals("/api/probe")) {
+                List<String> hosts = new ArrayList<String>();
+                for (String h : b.optString("hosts", "").split(",")) if (h.trim().length() > 0) hosts.add(h.trim());
+                return Probe.run(hosts, null, new File(dataDir, "reports"), logger);
+            }
+        }
+        code[0] = 404;
+        return obj("error", "not found");
+    }
+}

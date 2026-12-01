@@ -1,0 +1,99 @@
+"""High-level diagnostic actions built on a Link."""
+from __future__ import annotations
+
+from typing import Callable
+
+from . import dtc, livedata, modules
+from .links import Link
+
+READ_FAULTS = bytes([0x18, 0x02, 0xFF, 0xFF])
+CLEAR_FAULTS = bytes([0x14, 0xFF, 0xFF])
+IDENT = bytes([0x1A, 0x80])
+
+NRC = {
+    0x10: "general reject", 0x11: "service not supported", 0x12: "sub-function not supported",
+    0x21: "busy, repeat request", 0x22: "conditions not correct", 0x31: "request out of range",
+    0x33: "security access denied",
+}
+
+
+class DiagError(RuntimeError):
+    pass
+
+
+def _check(resp: bytes, sid: int) -> bytes:
+    if resp and resp[0] == 0x7F:
+        code = resp[2] if len(resp) > 2 else 0
+        raise DiagError("Module refused 0x%02X: %s (NRC %02X)" % (sid, NRC.get(code, "unknown"), code))
+    if not resp or resp[0] != sid + 0x40:
+        raise DiagError("Unexpected answer: %s" % resp.hex(" ").upper())
+    return resp
+
+
+def _printable(b: bytes) -> str:
+    return "".join(chr(c) if 32 <= c < 127 else "." for c in b)
+
+
+class Diagnostics:
+    def __init__(self, link: Link) -> None:
+        self.link = link
+
+    def identify(self, address: int, timeout: float = 0.6) -> dict | None:
+        try:
+            resp = self.link.kwp(address, IDENT, timeout)
+        except TimeoutError:
+            return None
+        m = modules.BY_ADDRESS.get(address)
+        info = {
+            "address": "%02X" % address,
+            "short": m.short if m else "?",
+            "name": m.name if m else "Unknown module",
+            "known": m is not None,
+        }
+        if resp and resp[0] == 0x5A:
+            info["ident_hex"] = resp[2:].hex(" ").upper()
+            info["ident_text"] = _printable(resp[2:])
+        else:
+            info["ident_hex"] = resp.hex(" ").upper()
+            info["ident_text"] = ""
+        return info
+
+    def scan(self, full: bool = False, progress: Callable[[int, int], None] | None = None) -> list[dict]:
+        addrs = list(range(0x00, 0x100)) if full else [m.address for m in modules.E70_MODULES]
+        addrs = [a for a in addrs if a not in (0xF1, 0x33, 0xDF, 0xEF)]
+        found = []
+        for i, a in enumerate(addrs):
+            if progress:
+                progress(i + 1, len(addrs))
+            info = self.identify(a, 0.6 if not full else 0.35)
+            if info:
+                found.append(info)
+        return found
+
+    def read_faults(self, address: int) -> list[dict]:
+        resp = _check(self.link.kwp(address, READ_FAULTS, 2.0), 0x18)
+        return [f.to_dict() for f in dtc.parse_kwp_faults(resp)]
+
+    def clear_faults(self, address: int) -> None:
+        _check(self.link.kwp(address, CLEAR_FAULTS, 3.0, allow_clear=True), 0x14)
+
+    def obd_faults(self) -> list[dict]:
+        return [f.to_dict() for f in dtc.parse_obd_mode03(self.link.obd(bytes([0x03]), 1.5))]
+
+    def live(self, keys: list[str] | None = None) -> list[dict]:
+        out = []
+        for p in livedata.PIDS:
+            if keys and p.key not in keys:
+                continue
+            value = None
+            try:
+                for payload in self.link.obd(bytes([0x01, p.pid]), 0.8):
+                    dec = livedata.decode_mode01(payload)
+                    if dec:
+                        value = dec[1]
+                        break
+            except TimeoutError:
+                pass
+            out.append({"key": p.key, "name": p.name, "unit": p.unit, "value": value,
+                        "lo": p.lo, "hi": p.hi})
+        return out
