@@ -65,12 +65,26 @@ FUNCTIONS: list[Function] = [
              "present come back. Read and save the faults first if you want a record.",
              "low", ALL_MODULES, (IGNITION,),
              (Step(ALL_MODULES, bytes([0x14, 0xFF, 0xFF]), 3.0, "Clear fault memory"),), "ready"),
-    Function("cbs-reset", "service", "Reset a service item (CBS)",
-             "Resets the oil, brake, microfilter or other service counters shown in the dashboard "
-             "after the work is done.",
+    # CBS on the E70: each item is kept by its own module (BMW's CBS_RESET job text in n62_tue2/komb70:
+    # cluster items Brfl, ZKrz, Sic, Kfl, TUV, AU, Ueb; external items Oel, Br_v, Br_h, Filt...).
+    # See bmwjobs.py. The $22/$2E identifiers aren't documented anywhere we have, so these stay planned.
+    Function("cbs-reset-oil", "service", "Reset the engine oil service",
+             "Resets the engine oil service after an oil change. On the E70 the engine computer keeps this "
+             "item, not the instrument cluster.",
+             "low", modules.DME, (IGNITION,)),
+    Function("cbs-reset-brakes", "service", "Reset the brake pad service",
+             "Resets the front or rear brake pad service after new pads and wear sensor. On the E70 the "
+             "stability control (DSC) keeps these items.",
+             "low", 0x29, (IGNITION,)),
+    Function("cbs-reset-microfilter", "service", "Reset the microfilter service",
+             "Resets the cabin microfilter service after a new filter. On the E70 the climate control keeps it.",
+             "low", 0x78, (IGNITION,)),
+    Function("cbs-reset-cluster", "service", "Reset brake fluid or vehicle check",
+             "Resets the items the instrument cluster keeps itself: brake fluid, vehicle check and the "
+             "statutory inspections.",
              "low", 0x60, (IGNITION,)),
     Function("battery-history", "service", "Battery registration history",
-             "Shows when a new battery was last registered, with the mileage of each registration, "
+             "Shows the mileage of the last five battery registrations the engine computer remembers, "
              "so you can see whether a replacement was registered. Read-only.",
              "low", modules.DME, (IGNITION,)),
     Function("battery-register", "service", "Register a new battery",

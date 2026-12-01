@@ -91,6 +91,17 @@ def _is_pending(resp: bytes, sid: int) -> bool:
     return len(resp) >= 3 and resp[0] == 0x7F and resp[1] == sid and resp[2] == 0x78
 
 
+def answers(resp: bytes, sid: int) -> bool:
+    """True when resp is a reply to service `sid`: positive (sid + 0x40) or negative (7F sid ..).
+    KWP2000 (ISO 14230-3) rule. Anything else from the module, such as a late reply to an
+    earlier request, must not be taken as the answer to this one."""
+    if not resp:
+        return False
+    if resp[0] == 0x7F:
+        return len(resp) >= 2 and resp[1] == sid
+    return resp[0] == (sid + 0x40) & 0xFF
+
+
 # ---------------------------------------------------------------------------
 class SimLink(Link):
     name = "simulator"
@@ -175,7 +186,10 @@ class BmwFastTcpLink(_TcpMixin, Link):
             for t in self._collect(deadline):
                 if t.source == tg.TESTER:  # echo of our own frame
                     continue
-                if t.source != target:
+                if t.source != target or t.target != tg.TESTER:
+                    continue
+                if not answers(t.data, payload[0]):
+                    self.log("info", "ignored a stray reply from 0x%02X" % target)
                     continue
                 if _is_pending(t.data, payload[0]):
                     deadline = time.monotonic() + 5.0

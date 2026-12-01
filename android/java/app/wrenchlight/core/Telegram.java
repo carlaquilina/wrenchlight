@@ -56,7 +56,14 @@ public final class Telegram {
                 int fmt = buf[pos] & 0xFF;
                 if ((fmt & 0x80) == 0) { pos++; continue; }
                 int n = fmt & 0x3F, hdr = 3;
-                if (n == 0) { n = buf[pos + 3] & 0xFF; hdr = 4; if (n == 0) { pos++; continue; } }
+                if (n == 0) {
+                    n = buf[pos + 3] & 0xFF; hdr = 4;
+                    if (n == 0) {  // 16-bit length form, as in EdiabasLib's TelLengthBmwFast
+                        if (buf.length - pos < 6) break;
+                        n = ((buf[pos + 4] & 0xFF) << 8) | (buf[pos + 5] & 0xFF); hdr = 6;
+                        if (n == 0) { pos++; continue; }
+                    }
+                }
                 int total = hdr + n + 1;
                 if (buf.length - pos < total) break;
                 byte[] frame = new byte[total];

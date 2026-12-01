@@ -6,7 +6,9 @@ Layout (as used by INPA-style K+DCAN interfaces on E-series cars):
 
 fmt   = 0x80 | length when length <= 0x3F (physical addressing)
         0xC0 | length for functional addressing
-        0x80 alone means an extra length byte follows the source byte
+        0x80 alone means an extra length byte follows the source byte; if that byte
+        is 0, a 16-bit length follows (big-endian). Same rule as EdiabasLib's
+        TelLengthBmwFast (EdInterfaceBase.cs); we only decode that long form.
 checksum = sum of every preceding byte, modulo 256
 """
 from __future__ import annotations
@@ -66,8 +68,13 @@ def decode(buf: bytes) -> tuple[Telegram | None, int]:
     if n == 0:
         n = buf[3]
         hdr = 4
-        if n == 0:
-            raise TelegramError("zero length")
+        if n == 0:  # 16-bit length form
+            if len(buf) < 6:
+                return None, 0
+            n = (buf[4] << 8) | buf[5]
+            hdr = 6
+            if n == 0:
+                raise TelegramError("zero length")
     total = hdr + n + 1
     if len(buf) < total:
         return None, 0

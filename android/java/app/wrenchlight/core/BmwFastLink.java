@@ -27,7 +27,8 @@ public final class BmwFastLink extends TcpLink {
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (System.currentTimeMillis() < deadline) {
             for (Telegram t : collect(deadline)) {
-                if (t.source == Telegram.TESTER || t.source != target) continue;
+                if (t.source == Telegram.TESTER || t.source != target || t.target != Telegram.TESTER) continue;
+                if (!answers(t.data, p[0] & 0xFF)) { log.add("info", String.format("ignored a stray reply from 0x%02X", target)); continue; }
                 if (isPending(t.data, p[0] & 0xFF)) { deadline = System.currentTimeMillis() + 5000; continue; }
                 return t.data;
             }

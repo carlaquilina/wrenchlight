@@ -120,9 +120,92 @@ class ServiceTests(unittest.TestCase):
             del self.service.BY_KEY["t"]
 
     def test_planned_functions_refuse(self):
-        self.runner.check("cbs-reset")
+        self.runner.check("cbs-reset-oil")
         with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
-            self.runner.run("cbs-reset", "cbs-reset")
+            self.runner.run("cbs-reset-oil", "cbs-reset-oil")
+
+
+class EvidenceTests(unittest.TestCase):
+    """Framing, reply matching and the job table in bmwjobs.py.
+
+    Fixture provenance: M3C = Tool32 _TEL_AUFTRAG published for an MSS60 DME (forums.m3cutters.co.uk
+    thread 240363; a different DME, and Tool32 shows no checksum). Everything else here is synthetic."""
+
+    def test_header_matches_tool32_capture(self):
+        # M3C: "8A 12 F1 31 30 00 00 00 10 00 00 00 00" (no checksum shown by Tool32)
+        payload = bytes.fromhex("31 30 00 00 00 10 00 00 00 00")
+        frame = tg.encode(0x12, payload)
+        self.assertEqual(frame[:-1], bytes.fromhex("8A 12 F1 31 30 00 00 00 10 00 00 00 00"))
+        self.assertEqual(frame[-1], sum(frame[:-1]) & 0xFF)  # derived, not captured
+
+    def test_sixteen_bit_length_form(self):  # synthetic
+        data = bytes(range(70)) * 5  # 350 bytes
+        body = bytes([0x80, 0xF1, 0x12, 0x00, 350 >> 8, 350 & 0xFF]) + data
+        frame = body + bytes([tg.checksum(body)])
+        t, used = tg.decode(frame + b"\x99")
+        self.assertEqual((t.target, t.source, t.data, used), (0xF1, 0x12, data, len(frame)))
+        self.assertEqual(tg.decode(frame[:5]), (None, 0))
+
+    def test_answers(self):
+        from wrenchlight.links import answers
+        self.assertTrue(answers(bytes.fromhex("62 40 22 01"), 0x22))
+        self.assertTrue(answers(bytes.fromhex("7F 22 31"), 0x22))
+        self.assertFalse(answers(bytes.fromhex("5A 80 01"), 0x22))  # late ident reply
+        self.assertFalse(answers(bytes.fromhex("7F 1A 11"), 0x22))
+        self.assertFalse(answers(b"", 0x22))
+
+    def test_stray_reply_is_skipped(self):  # synthetic exchange
+        srv = socket.socket()
+        srv.bind(("127.0.0.1", 0))
+        srv.listen(1)
+        port = srv.getsockname()[1]
+
+        def serve():
+            c, _ = srv.accept()
+            c.recv(64)
+            c.sendall(tg.encode(tg.TESTER, bytes.fromhex("5A 80 01 02"), 0x12)  # stale answer
+                      + tg.encode(0x13, bytes.fromhex("62 40 22 09"), 0x12)       # not for the tester
+                      + tg.encode(tg.TESTER, bytes.fromhex("62 40 22 07"), 0x12))
+            c.recv(64)
+            c.close()
+        threading.Thread(target=serve, daemon=True).start()
+        link = BmwFastTcpLink("127.0.0.1", port)
+        try:
+            self.assertEqual(link.kwp(0x12, bytes.fromhex("22 40 22"), 2.0), bytes.fromhex("62 40 22 07"))
+        finally:
+            link.close()
+            srv.close()
+
+    def test_read_data(self):
+        from wrenchlight import bmwjobs
+        req = bytes.fromhex("22 00 01")
+        self.assertEqual(bmwjobs.read_data(req, bytes.fromhex("62 00 01 0B B8")), bytes.fromhex("0B B8"))
+        with self.assertRaisesRegex(bmwjobs.ReadError, "NRC 31"):
+            bmwjobs.read_data(req, bytes.fromhex("7F 22 31"))
+        with self.assertRaisesRegex(bmwjobs.ReadError, "identifier 0014"):
+            bmwjobs.read_data(req, bytes.fromhex("62 00 14 00 00"))
+
+    def test_job_table(self):
+        from wrenchlight import bmwjobs, service
+        labels = {bmwjobs.CAPTURED_TARGET, bmwjobs.REAL_OTHER, bmwjobs.SGBD_DERIVED, bmwjobs.SIMULATOR, bmwjobs.NO_SOURCE}
+        for j in bmwjobs.JOBS:
+            self.assertIn(j.evidence, labels, j.key)
+            self.assertTrue(j.source, j.key)
+            if j.request is None:
+                self.assertNotEqual(j.evidence, bmwjobs.CAPTURED_TARGET, j.key)
+        # Nothing captured on the E70 yet, so nothing that writes may be runnable.
+        reg = bmwjobs.BY_KEY["dme-battery-register"]
+        self.assertFalse(reg.read_only)
+        self.assertEqual(reg.request, bytes.fromhex("31 30 00 10 00"))  # BMWDB n62_tue2 '0x3130001000'
+        self.assertEqual(service.BY_KEY["battery-register"].status, "planned")
+        for f in service.FUNCTIONS:
+            if f.status == "ready":
+                self.assertEqual(f.key, "clear-all-faults")
+        # EMF and FRM addresses agree with the module list
+        from wrenchlight import modules
+        self.assertEqual(modules.BY_ADDRESS[bmwjobs.EMF].short, "EMF")
+        self.assertEqual(modules.BY_ADDRESS[bmwjobs.FRM].short, "FRM")
+        self.assertEqual(service.BY_KEY["emf-values"].module, 0x2A)
 
 
 class FlowMixin:
