@@ -16,8 +16,8 @@ public final class Modules {
         add(0x19, "VTG", "Transfer case (xDrive)");
         add(0x1C, "LDM", "Longitudinal dynamics management");
         add(0x29, "DSC", "Dynamic stability control / ABS");
+        add(0x2A, "EMF", "Electric parking brake");
         add(0x2E, "EDC", "Electronic damper control");
-        add(0x32, "EMF", "Electric parking brake");
         add(0x38, "EHC", "Rear air suspension");
         add(0x40, "CAS", "Car access system");
         add(0x56, "FZD", "Roof function centre");
