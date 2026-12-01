@@ -149,8 +149,14 @@ public final class ApiServer {
         return s.toString();
     }
 
+    static final String SITE_ORIGIN = "https://wrenchlight.tekwagon.com";
+
     private static void respond(OutputStream out, int code, String type, byte[] body) throws IOException {
-        String head = "HTTP/1.1 " + code + " " + (code == 200 ? "OK" : "Error") + "\r\n"
+        respond(out, code, type, body, "");
+    }
+
+    private static void respond(OutputStream out, int code, String type, byte[] body, String extra) throws IOException {
+        String head = "HTTP/1.1 " + code + " " + (code == 200 ? "OK" : "Error") + "\r\n" + extra
             + "Content-Type: " + type + "\r\nContent-Length: " + body.length + "\r\n"
             + "Cache-Control: no-store\r\nConnection: close\r\n\r\n";
         out.write(head.getBytes("UTF-8"));
@@ -166,9 +172,15 @@ public final class ApiServer {
             if (req.length < 2) { c.close(); return; }
             int len = 0;
             String h;
+            String host = "", origin = null, ctype = "";
             while ((h = readLine(in)).length() > 0) {
                 int i = h.indexOf(':');
-                if (i > 0 && h.substring(0, i).trim().equalsIgnoreCase("Content-Length")) len = Integer.parseInt(h.substring(i + 1).trim());
+                if (i <= 0) continue;
+                String name = h.substring(0, i).trim(), val = h.substring(i + 1).trim();
+                if (name.equalsIgnoreCase("Content-Length")) len = Integer.parseInt(val);
+                else if (name.equalsIgnoreCase("Host")) host = val;
+                else if (name.equalsIgnoreCase("Origin")) origin = val;
+                else if (name.equalsIgnoreCase("Content-Type")) ctype = val;
             }
             byte[] body = new byte[len];
             int got = 0;
@@ -180,6 +192,31 @@ public final class ApiServer {
             for (String kv : query.split("&")) {
                 int e = kv.indexOf('=');
                 if (e > 0) qs.put(kv.substring(0, e), URLDecoder.decode(kv.substring(e + 1), "UTF-8"));
+            }
+            // Block other websites and DNS-rebinding tricks; the website may only ask /api/hello.
+            String hostName = host.lastIndexOf(':') > 0 ? host.substring(0, host.lastIndexOf(':')) : host;
+            boolean localHost = hostName.equals("127.0.0.1") || hostName.equals("localhost");
+            boolean siteHello = SITE_ORIGIN.equals(origin) && path.equals("/api/hello");
+            boolean localOrigin = origin == null || origin.startsWith("http://127.0.0.1:") || origin.startsWith("http://localhost:");
+            if (req[0].equals("OPTIONS")) {
+                respond(out, siteHello ? 204 : 403, "text/plain", new byte[0], siteHello ? "Access-Control-Allow-Origin: " + SITE_ORIGIN
+                    + "\r\nAccess-Control-Allow-Methods: GET\r\nAccess-Control-Allow-Private-Network: true\r\nAccess-Control-Allow-Local-Network: true\r\n" : "");
+                c.close();
+                return;
+            }
+            if (!localHost || !(localOrigin || (siteHello && req[0].equals("GET")))
+                    || (req[0].equals("POST") && !ctype.contains("application/json"))) {
+                respond(out, 403, "application/json", "{\"error\":\"forbidden\"}".getBytes("UTF-8"));
+                c.close();
+                return;
+            }
+            if (path.equals("/api/hello")) {
+                JSONObject o = new JSONObject();
+                o.put("app", "wrenchlight"); o.put("version", VERSION); o.put("licensed", licence.licensed());
+                respond(out, 200, "application/json", o.toString().getBytes("UTF-8"),
+                    siteHello ? "Access-Control-Allow-Origin: " + SITE_ORIGIN + "\r\nVary: Origin\r\n" : "");
+                c.close();
+                return;
             }
             if (path.equals("/") || path.equals("/index.html")) {
                 InputStream a = assets.open("index.html");

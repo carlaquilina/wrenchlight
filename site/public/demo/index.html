@@ -489,7 +489,16 @@ $("#btnLic").onclick = async () => {
 };
 let started = false;
 async function start() { if (started) return; started = true; setStatus(await api("/api/status")); pollLog(); }
-(async () => { renderModules(); if (await checkLicence()) start();
+// Hand-over from the website's setup page: http://127.0.0.1:8765/#key=XXXX activates automatically.
+async function keyFromLink() {
+  const m = /[#&]key=([A-Za-z0-9_-]{8,100})/.exec(location.hash);
+  if (!m) return;
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  if (lic.licensed) return;
+  $("#licKey").value = m[1];
+  await $("#btnActivate").onclick();
+}
+(async () => { renderModules(); if (await checkLicence()) start(); else await keyFromLink();
   try { const t = localStorage.getItem("tab"); if (t) document.querySelector(`nav button[data-tab="${t}"]`)?.click(); } catch (e) {} })();
 </script>
 

@@ -262,10 +262,26 @@ class ServerTests(unittest.TestCase):
                     with self.assertRaises(urllib.error.HTTPError) as cm:
                         urllib.request.urlopen(base + path)
                     self.assertEqual(cm.exception.code, 402)
-                req = urllib.request.Request(base + "/api/connect", data=b'{"mode":"simulator"}')
+                req = urllib.request.Request(base + "/api/connect", data=b'{"mode":"simulator"}',
+                                             headers={"Content-Type": "application/json"})
                 with self.assertRaises(urllib.error.HTTPError) as cm:
                     urllib.request.urlopen(req)
                 self.assertEqual(cm.exception.code, 402)
+                # the website may only ask whether the app is running
+                req = urllib.request.Request(base + "/api/hello", headers={"Origin": "https://wrenchlight.tekwagon.com"})
+                with urllib.request.urlopen(req) as r:
+                    self.assertEqual(r.headers["Access-Control-Allow-Origin"], "https://wrenchlight.tekwagon.com")
+                    self.assertEqual(json.loads(r.read())["app"], "wrenchlight")
+                # other websites, plain-text form posts and rebinding tricks are refused
+                for path, data, hdrs in [
+                    ("/api/licence", None, {"Origin": "https://evil.example"}),
+                    ("/api/clear", b'{"addr":"12","confirm":"CLEAR"}', {"Content-Type": "text/plain"}),
+                    ("/api/clear", b'{"addr":"12","confirm":"CLEAR"}', {"Content-Type": "application/json", "Origin": "https://wrenchlight.tekwagon.com"}),
+                    ("/api/hello", None, {"Host": "attacker.example:%d" % port}),
+                ]:
+                    with self.assertRaises(urllib.error.HTTPError) as cm:
+                        urllib.request.urlopen(urllib.request.Request(base + path, data=data, headers=hdrs))
+                    self.assertEqual(cm.exception.code, 403, path)
             finally:
                 httpd.shutdown()
                 server.LICENCE = None

@@ -20,6 +20,8 @@ demo_page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\
              '<style>body{margin:0}</style>\n</head>\n<body>\n' + demo + '\n</body>\n</html>\n')
 open(os.path.join(dist, "demo", "index.html"), "w", encoding="utf-8").write(demo_page)
 shutil.copy(os.path.join(here, "landing.html"), os.path.join(dist, "index.html"))
+os.makedirs(os.path.join(dist, "setup"))
+shutil.copy(os.path.join(here, "setup.html"), os.path.join(dist, "setup", "index.html"))
 shutil.copy(os.path.join(here, "vercel.json"), os.path.join(dist, "vercel.json"))
 open(os.path.join(dist, "robots.txt"), "w").write("User-agent: *\nDisallow: /\n")
 # Downloads are public: both apps refuse to work without an activated licence key.

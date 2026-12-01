@@ -16,7 +16,10 @@ from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
 LICENCE: Licence | None = None
-OPEN_PATHS = ("/", "/index.html", "/api/licence", "/api/licence/activate", "/api/licence/deactivate")
+OPEN_PATHS = ("/", "/index.html", "/api/hello", "/api/licence", "/api/licence/activate", "/api/licence/deactivate")
+# The website may ask "is Wrenchlight running here?" (GET /api/hello) and nothing else.
+SITE_ORIGINS = ("https://wrenchlight.tekwagon.com",)
+LOCAL_HOSTS = ("127.0.0.1", "localhost")
 
 
 def licence() -> Licence:
@@ -80,6 +83,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _send(self, code: int, body: bytes, ctype: str) -> None:
         self.send_response(code)
+        origin = self.headers.get("Origin", "")
+        if origin in SITE_ORIGINS and urlparse(self.path).path == "/api/hello":
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -100,6 +107,29 @@ class Handler(BaseHTTPRequestHandler):
             raise LinkError("Not connected")
         return STATE.diag
 
+    def _foreign(self, path: str) -> bool:
+        """Blocks other websites (and DNS-rebinding tricks) from driving the local API."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]")
+        if host not in LOCAL_HOSTS:
+            return True
+        origin = self.headers.get("Origin")
+        if not origin:
+            return False
+        local = urlparse(origin).hostname in LOCAL_HOSTS
+        return not local and not (origin in SITE_ORIGINS and path == "/api/hello" and self.command == "GET")
+
+    def do_OPTIONS(self) -> None:
+        # Preflight from the website for /api/hello only (Chrome's local-network checks).
+        origin = self.headers.get("Origin", "")
+        self.send_response(204 if origin in SITE_ORIGINS and urlparse(self.path).path == "/api/hello" else 403)
+        if origin in SITE_ORIGINS:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods", "GET")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Access-Control-Allow-Local-Network", "true")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
     def _gate(self, path: str) -> None:
         if path not in OPEN_PATHS and not licence().licensed:
             raise Unlicensed("Wrenchlight needs a licence key. Open the Licence screen to enter one.")
@@ -108,7 +138,12 @@ class Handler(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
+            if self._foreign(u.path):
+                return self._json({"error": "forbidden"}, 403)
             self._gate(u.path)
+            if u.path == "/api/hello":
+                st = licence().status()
+                return self._json({"app": "wrenchlight", "version": __version__, "licensed": st["licensed"]})
             if u.path == "/api/licence":
                 return self._json(licence().status())
             if u.path in ("/", "/index.html"):
@@ -140,6 +175,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         u = urlparse(self.path)
         try:
+            if self._foreign(u.path) or "application/json" not in (self.headers.get("Content-Type") or ""):
+                return self._json({"error": "forbidden"}, 403)
             self._gate(u.path)
             b = self._body()
             if u.path == "/api/licence/activate":

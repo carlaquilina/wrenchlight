@@ -93,6 +93,7 @@ public class JvmTest {
     }
 
     public static void main(String[] args) throws Exception {
+        System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
         int pb = Integer.parseInt(args[0]), pe = Integer.parseInt(args[1]);
         flow("sim", new SimLink(null));
         flow("bmw-fast", new BmwFastLink("127.0.0.1", pb, null));
@@ -119,6 +120,16 @@ public class JvmTest {
         check(httpCode(port, "/api/licence") == 200, "licence screen open");
         lic.setForTest(KEY, "act-1", signPass(kp.getPrivate(), KEY, DEV, 1000));
         check(httpCode(port, "/api/status") == 200, "licensed status is 200");
+        java.net.HttpURLConnection h = (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1:" + port + "/api/hello").openConnection();
+        h.setRequestProperty("Origin", "https://wrenchlight.tekwagon.com");
+        check(h.getResponseCode() == 200 && "https://wrenchlight.tekwagon.com".equals(h.getHeaderField("Access-Control-Allow-Origin")), "website can see the app is running");
+        h = (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1:" + port + "/api/status").openConnection();
+        h.setRequestProperty("Origin", "https://evil.example");
+        check(h.getResponseCode() == 403, "other websites are refused");
+        h = (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1:" + port + "/api/clear").openConnection();
+        h.setRequestMethod("POST"); h.setDoOutput(true); h.setRequestProperty("Content-Type", "text/plain");
+        h.getOutputStream().write("{\"addr\":\"12\",\"confirm\":\"CLEAR\"}".getBytes("UTF-8"));
+        check(h.getResponseCode() == 403, "plain-text form posts are refused");
         System.out.println("HTTP on " + port + " fails=" + fails);
         if (args.length > 4) Thread.sleep(Long.parseLong(args[4]));
         System.exit(fails == 0 ? 0 : 1);

@@ -40,8 +40,23 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient());
         web.setWebChromeClient(new WebChromeClient()); // shows the confirm() on the Licence button
-        web.loadUrl("http://127.0.0.1:" + port + "/");
+        web.loadUrl(startUrl(getIntent()));
         setContentView(web);
+    }
+
+    /** The website's setup page opens wrenchlight://open?key=XXXX; the key is handed to the screen to activate. */
+    private static String startUrl(android.content.Intent intent) {
+        String url = "http://127.0.0.1:" + port + "/";
+        android.net.Uri data = intent == null ? null : intent.getData();
+        String key = data == null ? null : data.getQueryParameter("key");
+        if (key != null && key.matches("[A-Za-z0-9_-]{8,100}")) url += "#key=" + key;
+        return url;
+    }
+
+    @Override
+    protected void onNewIntent(android.content.Intent intent) {
+        super.onNewIntent(intent);
+        if (web != null && intent != null && intent.getData() != null) web.loadUrl(startUrl(intent));
     }
 
     private synchronized void startServer() throws IOException {

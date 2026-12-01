@@ -91,7 +91,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 <div id="gate">
   <div class="card">
     <h2>Enter your licence key</h2>
-    <p class="hint">Wrenchlight needs a licence key. Activation needs the internet once; after that the app works offline in the car.</p>
+    <p class="hint">Paste the key from the email Polar sent you, or finish the steps at <a href="https://wrenchlight.tekwagon.com/setup/" target="_blank" rel="noopener">wrenchlight.tekwagon.com/setup</a>, which passes the key over for you. Activation needs the internet once; after that the app works offline in the car.</p>
     <input id="licKey" placeholder="Paste your key here" autocomplete="off" spellcheck="false">
     <p id="licMsg" class="hint" style="min-height:1.2em"></p>
     <div class="row"><button class="btn primary" id="btnActivate">Activate</button>
@@ -367,7 +367,16 @@ $("#btnLic").onclick = async () => {
 };
 let started = false;
 async function start() { if (started) return; started = true; setStatus(await api("/api/status")); pollLog(); }
-(async () => { renderModules(); if (await checkLicence()) start();
+// Hand-over from the website's setup page: http://127.0.0.1:8765/#key=XXXX activates automatically.
+async function keyFromLink() {
+  const m = /[#&]key=([A-Za-z0-9_-]{8,100})/.exec(location.hash);
+  if (!m) return;
+  try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  if (lic.licensed) return;
+  $("#licKey").value = m[1];
+  await $("#btnActivate").onclick();
+}
+(async () => { renderModules(); if (await checkLicence()) start(); else await keyFromLink();
   try { const t = localStorage.getItem("tab"); if (t) document.querySelector(`nav button[data-tab="${t}"]`)?.click(); } catch (e) {} })();
 </script>
 </body>

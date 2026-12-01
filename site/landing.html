@@ -50,19 +50,18 @@ code { font-family: var(--mono); font-size: 14px; background: var(--panel); bord
 
   <div class="actions">
     <a class="card primary" href="https://buy.polar.sh/polar_cl_JcQhNTosU0MEFBA8BPvrAFzjnFg9h2DcmGzat4MRNe4"><b>Buy a licence · €49</b><small>Early-access price, one-time. One key works on 3 devices.</small></a>
+    <a class="card" href="/setup/"><b>Set up Wrenchlight</b><small>Bought a key? Start here. It checks each step for you.</small></a>
     <a class="card" href="/demo/"><b>Try the demo</b><small>Runs in your browser with a simulated X5</small></a>
-    <a class="card" href="/downloads/wrenchlight-mac-0.3.zip"><b>Download for Mac</b><small>Version 0.3 · needs a licence key</small></a>
-    <a class="card" href="/downloads/wrenchlight-android-0.3.apk"><b>Download for Android</b><small>Version 0.3 · Android 7 or newer · needs a licence key</small></a>
   </div>
 
-  <div id="thanks" class="note" hidden><b>Thanks for buying Wrenchlight.</b> Your licence key is in the email from Polar, and in your Polar order page. Download the app above, open it, and paste the key while you have internet.</div>
+  <div id="thanks" class="note" hidden><b>Thanks for buying Wrenchlight.</b> Your licence key is in the email from Polar. Now <a href="/setup/">set up Wrenchlight</a>, which takes about two minutes.</div>
   <script>if (location.hash === "#thanks") document.getElementById("thanks").hidden = false;</script>
 
   <h2>Connect to the car</h2>
   <ol>
     <li>Plug the THOR adapter into the OBD port and turn the ignition on.</li>
     <li>Join the adapter's WiFi on the Mac or head unit. On a Mac, if it won't connect, set a manual IP of <code>192.168.4.100</code> with mask <code>255.255.255.0</code>.</li>
-    <li>Open Wrenchlight and enter your licence key, then go to <b>Connect</b> and press <b>Run probe</b>. It finds the adapter's settings for you.</li>
+    <li>Open Wrenchlight and press <b>Connect</b>. It finds the adapter's settings for you.</li>
   </ol>
 
   <p class="note">Version 0.3. It has been tested against a simulated car, not yet against the real THOR adapter. Coding and module programming aren't possible in this version. The only change it can make on the car is clearing fault codes, and only after you type CLEAR to confirm.</p>

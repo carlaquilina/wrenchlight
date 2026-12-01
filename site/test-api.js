@@ -82,6 +82,9 @@ print(p["i"])`;
   assert.strictEqual(r.code, 403); assert.strictEqual(r.body.revoked, true);
   st.status = "granted";
 
+  r = await call("check", { key: KEY });
+  assert.strictEqual(r.code, 200); assert.strictEqual(r.body.email, "b•••@example.com");
+  assert.strictEqual((await call("check", { key: "WRONG-KEY-9999" })).code, 403);
   r = await call("deactivate", { key: KEY, instance: "act-1" });
   assert.strictEqual(r.code, 200);
   console.log("licence API: all checks passed");
