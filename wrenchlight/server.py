@@ -10,10 +10,24 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 from . import __version__, probe as probe_mod
+from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
+LICENCE: Licence | None = None
+OPEN_PATHS = ("/", "/index.html", "/api/licence", "/api/licence/activate", "/api/licence/deactivate")
+
+
+def licence() -> Licence:
+    global LICENCE
+    if LICENCE is None:
+        LICENCE = Licence()
+    return LICENCE
+
+
+class Unlicensed(Exception):
+    pass
 
 
 class State:
@@ -86,10 +100,17 @@ class Handler(BaseHTTPRequestHandler):
             raise LinkError("Not connected")
         return STATE.diag
 
+    def _gate(self, path: str) -> None:
+        if path not in OPEN_PATHS and not licence().licensed:
+            raise Unlicensed("Wrenchlight needs a licence key. Open the Licence screen to enter one.")
+
     def do_GET(self) -> None:
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:
+            self._gate(u.path)
+            if u.path == "/api/licence":
+                return self._json(licence().status())
             if u.path in ("/", "/index.html"):
                 with open(os.path.join(WEB, "index.html"), "rb") as f:
                     return self._send(200, f.read(), "text/html; charset=utf-8")
@@ -116,7 +137,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         u = urlparse(self.path)
         try:
+            self._gate(u.path)
             b = self._body()
+            if u.path == "/api/licence/activate":
+                return self._json(licence().activate(str(b.get("key", ""))))
+            if u.path == "/api/licence/deactivate":
+                STATE.disconnect()
+                licence().deactivate()
+                return self._json(licence().status())
             if u.path == "/api/connect":
                 return self._json(STATE.connect(b.get("mode", "simulator"), b.get("host", ""),
                                                 int(b.get("port") or 0)))
@@ -144,7 +172,8 @@ class Handler(BaseHTTPRequestHandler):
             self._fail(e)
 
     def _fail(self, e: Exception) -> None:
-        kind = {GuardError: 403, LinkError: 502, TimeoutError: 504, DiagError: 422}.get(type(e), 500)
+        kind = {GuardError: 403, LinkError: 502, TimeoutError: 504, DiagError: 422,
+                Unlicensed: 402, LicenceError: 400}.get(type(e), 500)
         STATE.add_log("error", "%s: %s" % (type(e).__name__, e))
         self._json({"error": str(e) or type(e).__name__}, kind)
 

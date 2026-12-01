@@ -3,10 +3,13 @@ package app.wrenchlight;
 import android.app.Activity;
 import android.os.Bundle;
 import android.view.WindowManager;
+import android.provider.Settings;
+import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import app.wrenchlight.core.ApiServer;
+import app.wrenchlight.core.Licence;
 import app.wrenchlight.core.Net;
 import java.io.File;
 import java.io.IOException;
@@ -36,6 +39,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         web.setWebViewClient(new WebViewClient());
+        web.setWebChromeClient(new WebChromeClient()); // shows the confirm() on the Licence button
         web.loadUrl("http://127.0.0.1:" + port + "/");
         setContentView(web);
     }
@@ -45,9 +49,15 @@ public class MainActivity extends Activity {
         File dir = getExternalFilesDir(null);
         if (dir == null) dir = getFilesDir();
         final android.content.res.AssetManager am = getAssets();
+        String raw = Settings.Secure.getString(getContentResolver(), Settings.Secure.ANDROID_ID);
+        final Licence lic = new Licence(new File(getFilesDir(), "licence.json"), Licence.deviceId(raw == null ? "unknown" : raw));
         server = new ApiServer(new ApiServer.Assets() {
             public InputStream open(String name) throws IOException { return am.open(name); }
-        }, dir);
+        }, dir, lic);
+        server.deviceName = (android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL).trim();
+        Thread t = new Thread(new Runnable() { public void run() { lic.refresh(false); } });
+        t.setDaemon(true);
+        t.start();
         try {
             port = server.start(8765);
         } catch (IOException busy) {

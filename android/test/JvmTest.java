@@ -38,6 +38,51 @@ public class JvmTest {
         l.close();
     }
 
+    static final String DEV = "0123456789abcdef0123456789abcdef", KEY = "WRENCH-ABCD-1234-EFGH";
+
+    static String b64(byte[] b) {
+        String a = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        StringBuilder o = new StringBuilder();
+        int buf = 0, bits = 0;
+        for (byte x : b) { buf = (buf << 8) | (x & 0xFF); bits += 8; while (bits >= 6) { bits -= 6; o.append(a.charAt((buf >> bits) & 63)); } }
+        if (bits > 0) o.append(a.charAt((buf << (6 - bits)) & 63));
+        return o.toString();
+    }
+
+    static String signPass(java.security.PrivateKey k, String key, String dev, long ttl) throws Exception {
+        long now = System.currentTimeMillis() / 1000;
+        JSONObject p = new JSONObject();
+        p.put("v", 1); p.put("k", Licence.sha256Hex(key).substring(0, 32)); p.put("d", dev); p.put("i", "act-1");
+        p.put("e", "buyer@example.com"); p.put("iat", now); p.put("exp", now + ttl);
+        String head = b64(p.toString().getBytes("UTF-8"));
+        java.security.Signature s = java.security.Signature.getInstance("SHA256withRSA");
+        s.initSign(k); s.update(head.getBytes("UTF-8"));
+        return head + "." + b64(s.sign());
+    }
+
+    static void licenceChecks(File tmp) throws Exception {
+        java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("RSA");
+        g.initialize(2048);
+        java.security.KeyPair kp = g.generateKeyPair();
+        java.math.BigInteger mod = ((java.security.interfaces.RSAPublicKey) kp.getPublic()).getModulus();
+        Licence l = new Licence(new File(tmp, "licence-x.json"), DEV, mod);
+        long now = System.currentTimeMillis() / 1000;
+        String good = signPass(kp.getPrivate(), KEY, DEV, 1000);
+        check(l.checkPass(good, KEY, now).optString("i").equals("act-1"), "licence: good pass");
+        String[][] bad = { {signPass(kp.getPrivate(), KEY, "f" + DEV.substring(1), 1000), KEY}, {good, "OTHER-KEY-0000"},
+            {signPass(kp.getPrivate(), KEY, DEV, -5), KEY}, {"garbage", KEY},
+            {good.substring(0, 5) + (good.charAt(5) == 'A' ? 'B' : 'A') + good.substring(6), KEY} };
+        int rejected = 0;
+        for (String[] b : bad) { try { l.checkPass(b[0], b[1], now); } catch (Licence.LicenceException e) { rejected++; } }
+        check(rejected == bad.length, "licence: rejects bad passes");
+        check(!new Licence(new File(tmp, "licence-x.json"), DEV).licensed(), "licence: unlicensed by default");
+    }
+
+    static int httpCode(int port, String path) throws Exception {
+        java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL("http://127.0.0.1:" + port + path).openConnection();
+        return c.getResponseCode();
+    }
+
     public static void main(String[] args) throws Exception {
         int pb = Integer.parseInt(args[0]), pe = Integer.parseInt(args[1]);
         flow("sim", new SimLink(null));
@@ -51,8 +96,20 @@ public class JvmTest {
         r = Probe.run(Arrays.asList("127.0.0.1"), new int[]{pe}, tmp, new Link.Log() { public void add(String d, String t) {} });
         check(r.getJSONObject("best").getString("kind").equals("elm327"), "probe elm327");
         final String index = args[2];
-        ApiServer s = new ApiServer(new ApiServer.Assets() { public InputStream open(String n) throws IOException { return new FileInputStream(index); } }, tmp);
+        licenceChecks(tmp);
+        // the API refuses everything but the licence screen until a valid pass is present
+        java.security.KeyPairGenerator g = java.security.KeyPairGenerator.getInstance("RSA");
+        g.initialize(2048);
+        java.security.KeyPair kp = g.generateKeyPair();
+        java.math.BigInteger mod = ((java.security.interfaces.RSAPublicKey) kp.getPublic()).getModulus();
+        File lf = new File(tmp, "licence-api.json"); lf.delete();
+        Licence lic = new Licence(lf, DEV, mod);
+        ApiServer s = new ApiServer(new ApiServer.Assets() { public InputStream open(String n) throws IOException { return new FileInputStream(index); } }, tmp, lic);
         int port = s.start(Integer.parseInt(args[3]));
+        check(httpCode(port, "/api/status") == 402, "unlicensed status is 402");
+        check(httpCode(port, "/api/licence") == 200, "licence screen open");
+        lic.setForTest(KEY, "act-1", signPass(kp.getPrivate(), KEY, DEV, 1000));
+        check(httpCode(port, "/api/status") == 200, "licensed status is 200");
         System.out.println("HTTP on " + port + " fails=" + fails);
         if (args.length > 4) Thread.sleep(Long.parseLong(args[4]));
         System.exit(fails == 0 ? 0 : 1);

@@ -5,6 +5,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -127,9 +128,123 @@ class ProbeTests(unittest.TestCase):
             self.assertTrue(os.path.exists(r["report"]))
 
 
+def _prime(bits):
+    import random
+    while True:
+        n = random.getrandbits(bits) | (1 << (bits - 1)) | 1
+        if all(pow(a, n - 1, n) == 1 for a in (2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37)):
+            return n
+
+
+class TestSigner:
+    """A throwaway RSA key that signs passes exactly like the site does."""
+
+    def __init__(self):
+        e = 65537
+        while True:
+            p, q = _prime(512), _prime(512)
+            phi = (p - 1) * (q - 1)
+            if p != q and phi % e:
+                break
+        self.n, self.e, self.d = p * q, e, pow(e, -1, phi)
+
+    def sign_pass(self, payload):
+        import base64
+        import hashlib
+        from wrenchlight import licence as L
+        b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()  # noqa: E731
+        head = b64(json.dumps(payload).encode())
+        k = (self.n.bit_length() + 7) // 8
+        t = L._SHA256_PREFIX + hashlib.sha256(head.encode()).digest()
+        em = b"\x00\x01" + b"\xff" * (k - len(t) - 3) + b"\x00" + t
+        sig = pow(int.from_bytes(em, "big"), self.d, self.n).to_bytes(k, "big")
+        return head + "." + b64(sig)
+
+
+class LicenceTests(unittest.TestCase):
+    def setUp(self):
+        import hashlib
+        import time
+        from wrenchlight import licence as L
+        self.L, self.s = L, TestSigner()
+        self.key, self.dev = "ABCD1234-EFGH-5678", "0123456789abcdef0123456789abcdef"
+        self.kh = hashlib.sha256(self.key.encode()).hexdigest()[:32]
+        self.now = time.time()
+        self._n = L.PUB_N
+        L.PUB_N = self.s.n
+        L.rsa_verify.__defaults__ = (self.s.n, 65537)
+
+    def tearDown(self):
+        self.L.PUB_N = self._n
+        self.L.rsa_verify.__defaults__ = (self._n, 65537)
+
+    def make(self, **kw):
+        p = {"v": 1, "k": self.kh, "d": self.dev, "i": "inst", "e": "", "iat": self.now, "exp": self.now + 1000}
+        p.update(kw)
+        return self.s.sign_pass(p)
+
+    def test_good_pass(self):
+        self.assertEqual(self.L.check_pass(self.make(), self.dev, self.key)["i"], "inst")
+
+    def test_rejects(self):
+        L = self.L
+        bad = [
+            (self.make(), "f" * 32, self.key),             # another device
+            (self.make(), self.dev, "OTHER-KEY-0000"),     # another key
+            (self.make(exp=self.now - 1), self.dev, self.key),  # expired
+            ("garbage", self.dev, self.key),               # damaged
+        ]
+        tok = self.make()
+        head, sig = tok.split(".")
+        forged_head = head[:-2] + ("AA" if head[-2:] != "AA" else "BB")
+        bad.append((forged_head + "." + sig, self.dev, self.key))  # edited payload
+        for tok, dev, key in bad:
+            with self.assertRaises(L.LicenceError):
+                L.check_pass(tok, dev, key)
+
+    def test_licence_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            lic = self.L.Licence(os.path.join(d, "licence.json"))
+            self.assertFalse(lic.licensed)
+            lic.device = self.dev
+            lic.data = {"key": self.key, "instance": "inst", "pass": self.make()}
+            self.assertTrue(lic.licensed)
+            self.assertEqual(lic.status()["key_hint"], "…5678")
+
+
+class _Licensed:
+    licensed = True
+
+
 class ServerTests(unittest.TestCase):
+    def test_unlicensed(self):
+        from wrenchlight import server
+        with tempfile.TemporaryDirectory() as d:
+            server.LICENCE = server.Licence(os.path.join(d, "licence.json"))
+            port = free_port()
+            httpd = server.serve(port)
+            threading.Thread(target=httpd.serve_forever, daemon=True).start()
+            base = "http://127.0.0.1:%d" % port
+            try:
+                with urllib.request.urlopen(base + "/api/licence") as r:
+                    self.assertFalse(json.loads(r.read())["licensed"])
+                for path in ("/api/status", "/api/live"):
+                    with self.assertRaises(urllib.error.HTTPError) as cm:
+                        urllib.request.urlopen(base + path)
+                    self.assertEqual(cm.exception.code, 402)
+                req = urllib.request.Request(base + "/api/connect", data=b'{"mode":"simulator"}')
+                with self.assertRaises(urllib.error.HTTPError) as cm:
+                    urllib.request.urlopen(req)
+                self.assertEqual(cm.exception.code, 402)
+            finally:
+                httpd.shutdown()
+                server.LICENCE = None
+
     def test_api(self):
+        from wrenchlight import server
         from wrenchlight.server import serve
+        server.LICENCE = _Licensed()
+        self.addCleanup(setattr, server, "LICENCE", None)
         port = free_port()
         httpd = serve(port)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()

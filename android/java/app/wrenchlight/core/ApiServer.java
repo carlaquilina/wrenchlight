@@ -42,7 +42,12 @@ public final class ApiServer {
         public void add(String d, String t) { addLog(d, t); }
     };
 
-    public ApiServer(Assets assets, File dataDir) { this.assets = assets; this.dataDir = dataDir; }
+    public final Licence licence;
+    public String deviceName = "Android";
+
+    public ApiServer(Assets assets, File dataDir, Licence licence) {
+        this.assets = assets; this.dataDir = dataDir; this.licence = licence;
+    }
 
     public int start(int port) throws IOException {
         server = new ServerSocket(port, 16, InetAddress.getByName("127.0.0.1"));
@@ -188,6 +193,7 @@ public final class ApiServer {
                     res = route(req[0], path, qs, b, code);
                 } catch (Exception e) {
                     code[0] = e instanceof Link.GuardException ? 403 : e instanceof Link.LinkTimeout ? 504
+                        : e instanceof Licence.LicenceException ? 400
                         : e instanceof Diag.DiagException ? 422 : 502;
                     String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
                     addLog("error", e.getClass().getSimpleName() + ": " + msg);
@@ -206,6 +212,13 @@ public final class ApiServer {
     private static JSONObject obj(String k, Object v) throws JSONException { JSONObject o = new JSONObject(); o.put(k, v); return o; }
 
     private Object route(String method, String path, Map<String, String> q, JSONObject b, int[] code) throws Exception {
+        if (path.equals("/api/licence")) return licence.status();
+        if (path.equals("/api/licence/activate") && method.equals("POST")) return licence.activate(b.optString("key"), deviceName);
+        if (path.equals("/api/licence/deactivate") && method.equals("POST")) { disconnect(); licence.deactivate(); return licence.status(); }
+        if (!licence.licensed()) {
+            code[0] = 402;
+            return obj("error", "Wrenchlight needs a licence key. Open the Licence screen to enter one.");
+        }
         if (method.equals("GET")) {
             if (path.equals("/api/status")) return status();
             if (path.equals("/api/log")) return logAfter(q.containsKey("after") ? Integer.parseInt(q.get("after")) : 0);
