@@ -68,6 +68,52 @@ class GuardTests(unittest.TestCase):
             link.obd(bytes([0x04]))
 
 
+class ServiceTests(unittest.TestCase):
+    def setUp(self):
+        from wrenchlight import service
+        self.service = service
+        self.tmp = tempfile.mkdtemp()
+        self.link = SimLink()
+        self.runner = service.Runner(Diagnostics(self.link), backup_dir=self.tmp)
+
+    def test_permit_is_narrow_and_flashing_never_allowed(self):
+        self.assertEqual(self.link.kwp(0x12, b"\x14\xff\xff", permit=frozenset({0x14}))[0], 0x54)
+        with self.assertRaises(GuardError):
+            self.link.kwp(0x12, b"\x2e\x00", permit=frozenset({0x14}))
+        with self.assertRaises(GuardError):
+            self.link.kwp(0x12, b"\x34\x00", permit=frozenset({0x34}))
+
+    def test_needs_check_and_confirmation(self):
+        with self.assertRaisesRegex(self.service.ServiceError, "check first"):
+            self.runner.run("clear-all-faults", "clear-all-faults")
+        self.assertTrue(self.runner.check("clear-all-faults")["ok"])
+        with self.assertRaisesRegex(self.service.ServiceError, "confirmation"):
+            self.runner.run("clear-all-faults", "yes")
+
+    def test_clear_all_with_backup(self):
+        diag = self.runner.diag
+        self.assertTrue(diag.read_faults(0x12))
+        self.runner.check("clear-all-faults")
+        r = self.runner.run("clear-all-faults", "clear-all-faults")
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(diag.read_faults(0x12), [])
+        self.assertTrue(os.path.exists(r["backup"]))
+        with self.assertRaisesRegex(self.service.ServiceError, "check first"):
+            self.runner.run("clear-all-faults", "clear-all-faults")  # each run needs a new check
+
+    def test_demo_catalogue_matches(self):
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "demo", "mock-api.js")).read()
+        line = next(x for x in src.splitlines() if x.strip().startswith("const SERVICE = "))
+        demo = json.loads(line.strip()[len("const SERVICE = "):].rstrip(";"))
+        self.assertEqual(demo, [f.to_dict() for f in self.service.FUNCTIONS],
+                         "demo/mock-api.js SERVICE is stale; regenerate it from wrenchlight/service.py")
+
+    def test_planned_functions_refuse(self):
+        self.runner.check("cbs-reset")
+        with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+            self.runner.run("cbs-reset", "cbs-reset")
+
+
 class FlowMixin:
     def run_flow(self, link):
         d = Diagnostics(link)

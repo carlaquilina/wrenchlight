@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, guide, probe as probe_mod, share
+from . import __version__, guide, probe as probe_mod, service, share
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -42,6 +42,7 @@ class State:
         self.seq = 0
         self.lock = threading.Lock()
         self.scan_progress = (0, 0)
+        self.runner = None
 
     def add_log(self, direction: str, text: str) -> None:
         with self.lock:
@@ -59,6 +60,7 @@ class State:
         else:
             raise ValueError("unknown mode %r" % mode)
         self.link, self.diag = link, Diagnostics(link)
+        self.runner = service.Runner(self.diag, self.add_log)
         self.add_log("info", "Connected: %s %s" % (mode, "" if mode == "simulator" else "%s:%d" % (host, port)))
         return self.status()
 
@@ -66,7 +68,7 @@ class State:
         if self.link:
             self.link.close()
             self.add_log("info", "Disconnected")
-        self.link, self.diag = None, None
+        self.link, self.diag, self.runner = None, None, None
 
     def status(self) -> dict:
         return {"connected": self.link is not None, "mode": self.link.name if self.link else None,
@@ -170,6 +172,10 @@ class Handler(BaseHTTPRequestHandler):
                                                                    q.get("all", ["0"])[0] == "1")})
             if u.path == "/api/misfires":
                 return self._json(self._need_diag().misfires())
+            if u.path == "/api/service":
+                if not STATE.runner:
+                    return self._json({"functions": [f.to_dict() for f in service.FUNCTIONS]})
+                return self._json({"functions": STATE.runner.catalogue()})
             if u.path == "/api/scan-progress":
                 d, t = STATE.scan_progress
                 return self._json({"done": d, "total": t})
@@ -218,6 +224,12 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.add_log("info", "User confirmed clearing faults in module %02X" % addr)
                 self._need_diag().clear_faults(addr)
                 return self._json({"ok": True})
+            if u.path == "/api/service/check":
+                self._need_diag()
+                return self._json(STATE.runner.check(str(b.get("key", ""))))
+            if u.path == "/api/service/run":
+                self._need_diag()
+                return self._json(STATE.runner.run(str(b.get("key", "")), str(b.get("confirm", ""))))
             if u.path == "/api/probe":
                 hosts = [h.strip() for h in (b.get("hosts") or "").split(",") if h.strip()] or None
                 r = probe_mod.probe(hosts, log=lambda s: STATE.add_log("probe", s))
@@ -228,7 +240,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _fail(self, e: Exception) -> None:
         kind = {GuardError: 403, LinkError: 502, TimeoutError: 504, DiagError: 422,
-                Unlicensed: 402, LicenceError: 400}.get(type(e), 500)
+                Unlicensed: 402, LicenceError: 400, service.ServiceError: 409}.get(type(e), 500)
         STATE.add_log("error", "%s: %s" % (type(e).__name__, e))
         self._json({"error": str(e) or type(e).__name__}, kind)
 
@@ -242,7 +254,9 @@ class RemoteHandler(Handler):
         origin = self.headers.get("Origin")
         if origin and urlparse(origin).netloc != self.headers.get("Host"):
             return True
-        return path.startswith("/api/share") or path.startswith("/api/licence/")
+        # Viewers watch; anything that changes the car only runs from the main device.
+        changes_car = self.command == "POST" and (path.startswith("/api/service/") or path == "/api/clear")
+        return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car
 
     def _viewer_ok(self) -> bool:
         return share.SHARE.allowed(self.headers.get("Cookie"))

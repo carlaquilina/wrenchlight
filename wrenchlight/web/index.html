@@ -57,6 +57,14 @@ tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--bg); }
 .tag.now { color: var(--bad); border-color: var(--bad); }
 .tag.mil { color: var(--warn); border-color: var(--warn); }
 .empty { color: var(--muted); padding: 10px 0; }
+.svc { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
+.svc:first-of-type { border-top: 0; }
+.svc p { margin: 4px 0 0; color: var(--muted); }
+.svc .btn { flex: none; }
+.tag.low { color: var(--ok); border-color: var(--ok); }
+.tag.medium { color: var(--warn); border-color: var(--warn); }
+.tag.high { color: var(--bad); border-color: var(--bad); }
+#svcBefore label { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; color: var(--ink); margin: 8px 0; }
 .ok { color: var(--ok); } .bad { color: var(--bad); }
 .gauges { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
 .g { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
@@ -131,6 +139,7 @@ nav button, .btn { transition: background-color 120ms cubic-bezier(.2,.8,.2,1), 
   <button data-tab="modules">Modules</button>
   <button data-tab="faults">Fault codes</button>
   <button data-tab="live">Live data</button>
+  <button data-tab="service">Service</button>
   <button data-tab="log">Log</button>
 </nav>
 <main>
@@ -234,6 +243,14 @@ nav button, .btn { transition: background-color 120ms cubic-bezier(.2,.8,.2,1), 
     </div>
   </section>
 
+  <section id="service">
+    <div class="card">
+      <h2>Service functions, adaptations and coding</h2>
+      <p class="hint" style="margin-bottom:0">These change things in the car, so each one checks the module first, asks you to confirm, and saves a backup before it sends anything. Functions marked "Coming soon" are listed so you can see what's next; they can't run yet.</p>
+    </div>
+    <div id="svcGroups"><div class="empty">Loading…</div></div>
+  </section>
+
   <section id="log">
     <div class="row" style="margin-bottom:10px"><button class="btn" id="btnCopyLog">Copy log</button>
       <span class="hint">Every byte sent to and received from the car.</span></div>
@@ -267,6 +284,17 @@ nav button, .btn { transition: background-color 120ms cubic-bezier(.2,.8,.2,1), 
     <button class="btn primary" id="shareToggle">Turn on</button>
   </div>
 </dialog>
+<dialog id="svcDlg">
+  <h2 id="svcTitle"></h2>
+  <p id="svcSummary"></p>
+  <p class="hint" id="svcModule"></p>
+  <div id="svcBefore"></div>
+  <div id="svcResult"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="svcCancel">Cancel</button>
+    <button class="btn danger" id="svcGo" disabled>Run</button>
+  </div>
+</dialog>
 <div id="toast"></div>
 
 <script>
@@ -291,6 +319,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("active", s.id === b.dataset.tab));
   try { localStorage.setItem("tab", b.dataset.tab); } catch (e) {}
+  if (b.dataset.tab === "service") loadService();
 });
 
 function setStatus(s) { const c = $("#conn");
@@ -478,6 +507,50 @@ async function keyFromLink() {
 }
 (async () => { renderModules(); if (await checkLicence()) start(); else await keyFromLink();
   try { const t = localStorage.getItem("tab"); if (t) document.querySelector(`nav button[data-tab="${t}"]`)?.click(); } catch (e) {} })();
+// --- service functions -------------------------------------------------
+const SVC_GROUPS = {service: "Service", adaptation: "Adaptations", coding: "Coding"};
+const SVC_RISK = {low: "Low risk", medium: "Medium risk", high: "High risk"};
+let svcList = [], svcCurrent = null;
+async function loadService() {
+  try { svcList = (await api("/api/service")).functions; }
+  catch (e) {  // engines without service functions yet (older Android builds) just don't show the tab
+    if (/not found/i.test(e.message)) { document.querySelector('nav button[data-tab="service"]').hidden = true; return; }
+    $("#svcGroups").innerHTML = `<div class="bad">${esc(e.message)}</div>`; return; }
+  $("#svcGroups").innerHTML = Object.entries(SVC_GROUPS).map(([g, name]) => `<div class="card"><h2>${name}</h2>` +
+    svcList.filter(f => f.group === g).map(f => `<div class="svc"><div>
+      <b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span>
+      ${f.status === "unproven" ? '<span class="tag mil">Not yet tested on an E70</span>' : ""}
+      <p>${esc(f.summary)}</p></div>
+      <button class="btn" data-svc="${f.key}" ${f.status === "planned" ? "disabled" : ""}>${f.status === "planned" ? "Coming soon" : "Start…"}</button></div>`).join("") + `</div>`).join("");
+  document.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => openService(b.dataset.svc));
+}
+async function openService(key) {
+  const f = svcList.find(x => x.key === key); svcCurrent = f;
+  $("#svcTitle").textContent = f.title; $("#svcSummary").textContent = f.summary;
+  $("#svcModule").textContent = "Checking the car…"; $("#svcBefore").innerHTML = ""; $("#svcResult").innerHTML = "";
+  $("#svcGo").disabled = true; $("#svcGo").hidden = false; $("#svcCancel").textContent = "Cancel"; $("#svcDlg").showModal();
+  let chk;
+  try { chk = await api("/api/service/check", {key}); } catch (e) { $("#svcModule").textContent = e.message; return; }
+  if (!chk.ok || !chk.runnable) { $("#svcModule").textContent = chk.message; return; }
+  $("#svcModule").textContent = "Found: " + chk.modules.map(m => `${m.short} (0x${m.address})`).join(", ") + ". Before you run it:";
+  const items = [...f.before, ...(f.status === "unproven" ? ["I understand this hasn't been tested on an E70 yet"] : [])];
+  $("#svcBefore").innerHTML = items.map((t, i) => `<label><input type="checkbox" data-pre="${i}"> ${esc(t)}</label>`).join("");
+  const boxes = [...document.querySelectorAll("[data-pre]")];
+  const upd = () => { $("#svcGo").disabled = !boxes.every(b => b.checked); };
+  boxes.forEach(b => b.onchange = upd); upd();
+}
+$("#svcCancel").onclick = () => $("#svcDlg").close();
+$("#svcGo").onclick = async () => {
+  const f = svcCurrent; $("#svcGo").disabled = true; $("#svcResult").innerHTML = `<div class="empty">Working…</div>`;
+  try {
+    const r = await api("/api/service/run", {key: f.key, confirm: f.key});
+    $("#svcResult").innerHTML = `<p class="${r.ok ? "ok" : "bad"}">${r.ok ? "Done." : "Not everything worked."}</p>` +
+      r.results.map(x => `<div>${x.ok ? "✓" : "✕"} ${esc(x.module)}${x.error ? ": " + esc(x.error) : ""}</div>`).join("") +
+      `<p class="hint">Backup saved: ${esc(r.backup)}</p>`;
+  } catch (e) { $("#svcResult").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+  $("#svcGo").hidden = true; $("#svcCancel").textContent = "Close";
+};
+loadService();
 </script>
 </body>
 </html>

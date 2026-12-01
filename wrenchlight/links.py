@@ -29,6 +29,8 @@ READ_ONLY_SERVICES = {
     0x3E,  # TesterPresent
 }
 CLEAR_SERVICE = 0x14  # ClearDiagnosticInformation - needs allow_clear=True
+# Never allowed, whatever a function asks for: reflashing a module is out of scope.
+ALWAYS_BLOCKED = {0x34, 0x35, 0x36, 0x37}  # RequestDownload/Upload, TransferData, TransferExit
 OBD_READ_MODES = {0x01, 0x03, 0x06, 0x07, 0x09}  # Mode 04 (clear) deliberately absent
 
 OBD_FUNCTIONAL = 0x33
@@ -53,10 +55,16 @@ class Link:
 
     # public, guarded -----------------------------------------------------
     def kwp(self, target: int, payload: bytes, timeout: float = 2.0,
-            allow_clear: bool = False) -> bytes:
+            allow_clear: bool = False, permit: frozenset[int] | None = None) -> bytes:
+        """Send one request. Anything that isn't a read needs allow_clear (clearing faults)
+        or a permit, which only a confirmed service function (service.py) hands over."""
         payload = bytes(payload)
         sid = payload[0]
-        if sid not in READ_ONLY_SERVICES and not (sid == CLEAR_SERVICE and allow_clear):
+        if sid in ALWAYS_BLOCKED:
+            raise GuardError("Service 0x%02X (reprogramming) is never allowed" % sid)
+        allowed = (sid in READ_ONLY_SERVICES or (sid == CLEAR_SERVICE and allow_clear)
+                   or (permit is not None and sid in permit))
+        if not allowed:
             raise GuardError("Service 0x%02X blocked by read-only guard" % sid)
         with self.lock:
             return self._kwp(target, payload, timeout)
