@@ -17,6 +17,8 @@ jobs:
           java-version: "21"
       - name: Mac app tests (simulated car)
         run: python -m unittest tests.test_all -v
+      - name: Licence API tests (fake Polar)
+        run: node site/test-api.js
       - name: Android engine tests (simulated car)
         run: android/test-engine.sh
       - name: Build APK (throwaway signing key, for testing only)
