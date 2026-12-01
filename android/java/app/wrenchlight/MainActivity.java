@@ -42,6 +42,9 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient()); // shows the confirm() on the Licence button
         web.loadUrl(startUrl(getIntent()));
         setContentView(web);
+        Updater.checkInBackground(this, new Updater.Busy() {
+            public boolean busy() { return server != null && server.isConnected(); }
+        });
     }
 
     /** The website's setup page opens wrenchlight://open?key=XXXX; the key is handed to the screen to activate. */

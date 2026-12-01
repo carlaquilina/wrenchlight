@@ -194,6 +194,9 @@ public final class ApiServer {
         return a;
     }
 
+    /** True while connected to the car; updates wait until this is false. */
+    public boolean isConnected() { return link != null; }
+
     private JSONObject status() throws JSONException {
         JSONObject o = new JSONObject();
         Link l = link;
