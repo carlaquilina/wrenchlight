@@ -73,7 +73,9 @@ jobs:
             V=$(plutil -extract CFBundleShortVersionString raw $T/apps/Wrenchlight.app/Contents/Info.plist 2>/dev/null || true)
             [ "$V" = "9.9.9" ] && break; sleep 1
           done
-          echo "installed version: $V"; test "$V" = "9.9.9"
+          echo "installed version: $V"
+          log show --last 3m --style compact --predicate 'eventMessage CONTAINS "Wrenchlight update"' | tail -30 || true
+          test "$V" = "9.9.9"
           sleep 5
           pgrep -fl "$T/apps/Wrenchlight.app/Contents/MacOS/Wrenchlight"
           pkill -f Wrenchlight || true

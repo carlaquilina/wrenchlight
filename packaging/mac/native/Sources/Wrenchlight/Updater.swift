@@ -66,16 +66,19 @@ final class Updater: ObservableObject {
                 NSLog("Wrenchlight update: manifest signature is wrong; ignoring it")
                 return
             }
+            NSLog("Wrenchlight update: manifest signature OK")
             guard let m = try JSONSerialization.jsonObject(with: body) as? [String: Any],
                   let version = m["version"] as? String, Self.newer(version, than: current),
                   let mac = m["mac"] as? [String: Any],
                   let entry = mac[Self.arch] as? [String: String],
                   let urlText = entry["url"], let url = URL(string: urlText), let sha = entry["sha256"]
-            else { return }
-            if let why = inPlaceProblem() { state = .blocked(why); return }
+            else { NSLog("Wrenchlight update: up to date (\(current))"); return }
+            if let why = inPlaceProblem() { NSLog("Wrenchlight update: \(why)"); state = .blocked(why); return }
+            NSLog("Wrenchlight update: downloading \(version)")
             state = .downloading(version)
             staged = try await download(url, sha256: sha, version: version)
             state = .ready(version)
+            NSLog("Wrenchlight update: \(version) staged; connected=\(Engine.shared.isConnected)")
             if !Engine.shared.isConnected { install() }
         } catch {
             NSLog("Wrenchlight update check failed: \(error.localizedDescription)")
@@ -120,6 +123,7 @@ final class Updater: ObservableObject {
         p.arguments = ["-c", script]
         do {
             try p.run()
+            NSLog("Wrenchlight update: installing \(version), quitting")
             NSApp.terminate(nil)
         } catch {
             state = .ready(version)
