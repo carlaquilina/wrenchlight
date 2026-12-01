@@ -126,7 +126,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"faults": self._need_diag().obd_faults()})
             if u.path == "/api/live":
                 keys = q.get("keys", [""])[0]
-                return self._json({"values": self._need_diag().live(keys.split(",") if keys else None)})
+                return self._json({"values": self._need_diag().live(keys.split(",") if keys else None,
+                                                                   q.get("all", ["0"])[0] == "1")})
+            if u.path == "/api/misfires":
+                return self._json(self._need_diag().misfires())
             if u.path == "/api/scan-progress":
                 d, t = STATE.scan_progress
                 return self._json({"done": d, "total": t})

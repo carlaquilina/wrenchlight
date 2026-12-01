@@ -46,11 +46,28 @@ public final class SimCar {
         return Hex.bytes(0x7F, sid, 0x11);
     }
 
+    static final int[] SUPPORTED = {0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x15, 0x19,
+        0x1F, 0x20, 0x24, 0x28, 0x2F, 0x30, 0x31, 0x40, 0x42, 0x46, 0x49, 0x5C};
+
     public List<byte[]> handleObd(byte[] p) {
         List<byte[]> out = new ArrayList<byte[]>();
         int mode = p[0] & 0xFF;
         if (mode == 0x03) { out.add(Hex.bytes(0x43, 2, 0x01, 0x71, 0x03, 0x03)); return out; }
+        if (mode == 0x06 && p.length >= 2 && (p[1] & 0xFF) >= 0xA2 && (p[1] & 0xFF) <= 0xA9) {
+            int mid = p[1] & 0xFF, cyl = mid - 0xA1;
+            int recent = cyl == 5 ? 7 : cyl == 8 ? 1 : 0, avg = cyl == 5 ? 4 : cyl == 3 ? 1 : 0;
+            out.add(Hex.bytes(0x46, mid, 0x0B, 0x24, avg >> 8, avg & 0xFF, 0, 0, 0xFF, 0xFF,
+                mid, 0x0C, 0x24, recent >> 8, recent & 0xFF, 0, 0, 0xFF, 0xFF));
+            return out;
+        }
         if (mode != 0x01 || p.length < 2) return out;
+        int q = p[1] & 0xFF;
+        if (q == 0x00 || q == 0x20 || q == 0x40) {
+            long bits = 0;
+            for (int s : SUPPORTED) if (s > q && s <= q + 32) bits |= 1L << (32 - (s - q));
+            out.add(Hex.bytes(0x41, q, (int) (bits >> 24) & 0xFF, (int) (bits >> 16) & 0xFF, (int) (bits >> 8) & 0xFF, (int) bits & 0xFF));
+            return out;
+        }
         double t = (System.nanoTime() - t0) / 1e9;
         double rpm = 700 + 1800 * (0.5 + 0.5 * Math.sin(t / 3));
         int tp = (int) (20 + 60 * (0.5 + 0.5 * Math.sin(t / 3)));
@@ -69,6 +86,17 @@ public final class SimCar {
             case 0x08: v = Hex.bytes(126); break;
             case 0x09: v = Hex.bytes(131); break;
             case 0x42: v = Hex.bytes(0x36, 0x6E); break;
+            case 0x5C: v = Hex.bytes((int) (Math.min(105, 20 + t * 1.5) + 40)); break;
+            case 0x46: v = Hex.bytes(58); break;
+            case 0x2F: v = Hex.bytes(140); break;
+            case 0x49: v = Hex.bytes(tp / 2); break;
+            case 0x24: v = Hex.bytes(0x80, 0, 0, 0); break;
+            case 0x28: v = Hex.bytes(0x7F, 0, 0, 0); break;
+            case 0x15: v = Hex.bytes(140, 0xFF); break;
+            case 0x19: v = Hex.bytes(150, 0xFF); break;
+            case 0x1F: v = Hex.bytes(0, ((int) t) & 0xFF); break;
+            case 0x31: v = Hex.bytes(0x01, 0xF4); break;
+            case 0x30: v = Hex.bytes(12); break;
             default: return out;
         }
         out.add(Hex.concat(Hex.bytes(0x41, pid), v));

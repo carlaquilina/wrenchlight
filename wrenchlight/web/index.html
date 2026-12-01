@@ -173,11 +173,22 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div><h2 style="margin:0">Live engine data</h2>
-          <p class="hint" style="margin:4px 0 0">Standard OBD-II values from the engine computer, refreshed about once a second.</p></div>
-        <button class="btn primary" id="btnLive">Start</button>
+          <p class="hint" style="margin:4px 0 0">Standard OBD-II values from the engine computer, refreshed about once a second. Only values your car reports are shown.</p></div>
+        <div class="row">
+          <label class="hint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="liveAll"> More values</label>
+          <button class="btn primary" id="btnLive">Start</button>
+        </div>
       </div>
     </div>
     <div class="gauges" id="gauges"></div>
+    <div class="card" style="margin-top:14px">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div><h2 style="margin:0">Misfires per cylinder</h2>
+          <p class="hint" style="margin:4px 0 0">Counted by the engine computer's own misfire monitor. "Last drive" is the current or most recent drive; "Average" covers the last 10 drives. Bank 1 is cylinders 1–4, bank 2 is 5–8.</p></div>
+        <button class="btn" id="btnMisfire">Read misfires</button>
+      </div>
+      <div id="misfireBody"></div>
+    </div>
   </section>
 
   <section id="log">
@@ -277,7 +288,8 @@ function renderFaults(list, bmw) {
     list.map(f => `<tr><td class="code">${esc(f.code)}</td><td>${(f.flags || []).map(x =>
       `<span class="tag ${/now/.test(x) ? "now" : /lamp/i.test(x) ? "mil" : ""}">${esc(x)}</span>`).join("")}
       ${f.status ? `<span class="hint mono">${f.status}</span>` : ""}</td>
-      <td>${esc(f.description) || `<span class="hint">${bmw ? "BMW code. Add your own note in Wrenchlight/notes.json" : "No description"}</span>`}</td></tr>`).join("") + `</tbody></table>`;
+      <td>${esc(f.description) || `<span class="hint">${bmw ? "BMW code. Add your own note in Wrenchlight/notes.json" : "No description"}</span>`}
+        <a class="hint" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent("BMW E70 N62 fault " + f.code)}">Look up</a></td></tr>`).join("") + `</tbody></table>`;
 }
 $("#btnRefresh").onclick = () => current && (current.obd ? $("#btnObd").click() : readFaults(current.address));
 $("#btnObd").onclick = async () => {
@@ -299,13 +311,24 @@ $("#clearGo").onclick = async () => {
 
 function stopLive() { clearTimeout(liveTimer); liveTimer = null; $("#btnLive").textContent = "Start"; }
 async function liveTick() {
-  try { const r = await api("/api/live");
+  try { const r = await api("/api/live" + ($("#liveAll").checked ? "?all=1" : ""));
     $("#gauges").innerHTML = r.values.map(v => { const pct = v.value == null ? 0 : Math.max(0, Math.min(100, (v.value - v.lo) / (v.hi - v.lo) * 100));
       return `<div class="g"><div class="n">${esc(v.name)}</div><div class="v">${v.value == null ? "–" : v.value}<small>${esc(v.unit)}</small></div>
         <div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join("");
   } catch (e) { toast(e.message); stopLive(); return; }
   if (liveTimer !== null) liveTimer = setTimeout(liveTick, 1000);
 }
+$("#btnMisfire").onclick = async () => {
+  const b = $("#btnMisfire"); b.disabled = true; $("#misfireBody").innerHTML = `<div class="empty">Reading…</div>`;
+  try { const r = await api("/api/misfires");
+    if (!r.cylinders.length) { $("#misfireBody").innerHTML = `<div class="empty">${esc(r.note)}</div>`; }
+    else { const max = Math.max(1, ...r.cylinders.map(c => Math.max(c.recent || 0, c.average || 0)));
+      $("#misfireBody").innerHTML = `<table><thead><tr><th>Cylinder</th><th>Last drive</th><th>Average</th><th></th></tr></thead><tbody>` +
+        r.cylinders.map(c => `<tr><td>${c.cylinder}</td><td class="mono">${c.recent ?? "–"}</td><td class="mono">${c.average ?? "–"}</td>
+          <td style="width:40%"><div class="bar"><i style="width:${(Math.max(c.recent || 0, c.average || 0)) / max * 100}%;${(c.recent || 0) > 0 ? "background:var(--bad)" : ""}"></i></div></td></tr>`).join("") + `</tbody></table>`; }
+  } catch (e) { $("#misfireBody").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+  b.disabled = false;
+};
 $("#btnLive").onclick = () => { if (liveTimer !== null) return stopLive(); liveTimer = 0; $("#btnLive").textContent = "Stop"; liveTick(); };
 
 async function pollLog() {

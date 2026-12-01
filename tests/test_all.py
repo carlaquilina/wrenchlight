@@ -161,6 +161,36 @@ class TestSigner:
         return head + "." + b64(sig)
 
 
+class LiveDataTests(unittest.TestCase):
+    def test_support_bitmap(self):
+        from wrenchlight import livedata
+        self.assertEqual(livedata.parse_support(bytes([0x41, 0x00, 0x80, 0x00, 0x00, 0x01])), {0x01, 0x20})
+
+    def test_supported_only_and_misfires(self):
+        d = Diagnostics(SimLink())
+        keys = {v["key"] for v in d.live(everything=True)}
+        self.assertIn("oil", keys)
+        self.assertNotIn("cat_b1", keys)  # the simulated car doesn't report catalyst temps
+        self.assertEqual({v["key"] for v in d.live()} - set(__import__("wrenchlight.livedata").livedata.DEFAULT_KEYS), set())
+        m = {c["cylinder"]: c for c in d.misfires()["cylinders"]}
+        self.assertEqual(len(m), 8)
+        self.assertEqual((m[5]["recent"], m[5]["average"]), (7, 4))
+
+    def test_misfires_over_elm(self):
+        srv = SimServer(free_port(), "elm327")
+        srv.start_background()
+        link = ElmTcpLink("127.0.0.1", srv.server_address[1])
+        try:
+            m = {c["cylinder"]: c for c in Diagnostics(link).misfires()["cylinders"]}
+            self.assertEqual(m[5]["recent"], 7)
+        finally:
+            link.close()
+            srv.shutdown()
+
+    def test_descriptions(self):
+        self.assertIn("misfire", dtc.SAE_GENERIC["P0305"].lower())
+
+
 class LicenceTests(unittest.TestCase):
     def setUp(self):
         import hashlib

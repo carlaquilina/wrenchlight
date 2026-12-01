@@ -69,7 +69,7 @@ print(p["i"])`;
   st.benefit = "ben-1";
   st.full = true;
   r = await call("activate", { key: KEY, device: DEV });
-  assert.strictEqual(r.code, 403); assert.match(r.body.error, /two devices/);
+  assert.strictEqual(r.code, 403); assert.match(r.body.error, /three devices/);
   st.full = false;
 
   r = await call("refresh", { key: KEY, device: DEV, instance: "act-1" });

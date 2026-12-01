@@ -39,7 +39,7 @@ public abstract class Link {
 
     public final synchronized List<byte[]> obd(byte[] payload, long timeoutMs) throws IOException {
         int mode = payload[0] & 0xFF;
-        if (mode != 0x01 && mode != 0x03 && mode != 0x07 && mode != 0x09)
+        if (mode != 0x01 && mode != 0x03 && mode != 0x06 && mode != 0x07 && mode != 0x09)
             throw new GuardException(String.format("OBD mode 0x%02X blocked by read-only guard", mode));
         return doObd(payload, timeoutMs);
     }

@@ -23,7 +23,16 @@ public class JvmTest {
         check(d.readFaults(0x72).length() == 0, name + " clear FRM faults");
         JSONArray o = d.obdFaults();
         check(o.length() == 2 && o.getJSONObject(0).getString("code").equals("P0171"), name + " OBD codes " + o);
-        JSONArray live = d.live();
+        JSONArray all = d.live(true);
+        boolean hasOil = false, hasCat = false;
+        for (int i = 0; i < all.length(); i++) { String k = all.getJSONObject(i).getString("key");
+            if (k.equals("oil")) hasOil = true; if (k.equals("cat_b1")) hasCat = true; }
+        check(hasOil && !hasCat, name + " live shows only supported values");
+        JSONArray mis = d.misfires().getJSONArray("cylinders");
+        int cyl5 = -1;
+        for (int i = 0; i < mis.length(); i++) if (mis.getJSONObject(i).getInt("cylinder") == 5) cyl5 = mis.getJSONObject(i).getInt("recent");
+        check(mis.length() == 8 && cyl5 == 7, name + " misfires per cylinder " + mis);
+        JSONArray live = d.live(false);
         double rpm = -1, volts = -1;
         for (int i = 0; i < live.length(); i++) { JSONObject v = live.getJSONObject(i);
             if (v.getString("key").equals("rpm")) rpm = v.getDouble("value");

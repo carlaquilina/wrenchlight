@@ -29,7 +29,7 @@ READ_ONLY_SERVICES = {
     0x3E,  # TesterPresent
 }
 CLEAR_SERVICE = 0x14  # ClearDiagnosticInformation - needs allow_clear=True
-OBD_READ_MODES = {0x01, 0x03, 0x07, 0x09}  # Mode 04 (clear) deliberately absent
+OBD_READ_MODES = {0x01, 0x03, 0x06, 0x07, 0x09}  # Mode 04 (clear) deliberately absent
 
 OBD_FUNCTIONAL = 0x33
 

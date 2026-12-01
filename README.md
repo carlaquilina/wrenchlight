@@ -1,4 +1,4 @@
-# Wrenchlight 0.2 (read-only diagnostics for the E70 X5 4.8i)
+# Wrenchlight 0.3 (read-only diagnostics for the E70 X5 4.8i)
 
 Wrenchlight runs on your Mac (it opens in your browser) or as an Android app, for example on the XTRONS head unit. Both versions have the same screens. It talks to the car through the THOR WiFi adapter.
 
@@ -6,7 +6,9 @@ Wrenchlight runs on your Mac (it opens in your browser) or as an Android app, fo
 - **Module scan:** finds which control modules answer (DME, EGS, DSC, CAS, KOMBI, FRM, IHKA and others) and shows their identification.
 - **Fault codes:** reads each module's fault memory (BMW 4-digit codes, with "present now" or "stored" status), plus generic OBD-II P-codes.
 - **Clear faults:** only after you type CLEAR to confirm. This is the only thing it can write to the car.
-- **Live data:** RPM, coolant, intake temperature, speed, load, throttle, MAF, timing, fuel trims for both banks, and voltage.
+- **Live data:** RPM, coolant, oil temperature, intake air, speed, load, throttle, MAF, timing, fuel trims and lambda for both banks, catalyst and O2 values, fuel level and more. Only the values your engine computer reports are shown; tick **More values** for the full list.
+- **Misfires per cylinder:** counts from the engine computer's own misfire monitor, for the last drive and averaged over the last 10.
+- **Fault descriptions:** plain-English text for 150+ standard engine codes, and a **Look up** link for BMW's own codes.
 - **Adapter probe:** works out how the adapter talks and saves a report.
 - **Log:** every byte sent and received.
 
@@ -16,7 +18,7 @@ A built-in **read-only guard** blocks every module service except identify, read
 Wrenchlight needs a licence key, bought at https://wrenchlight.tekwagon.com. Polar emails the key after payment.
 - The first time you open the app, paste the key and press **Activate**. This needs the internet once, so do it at home, not on the adapter's WiFi.
 - After that it works offline. When the device is online, the app quietly re-checks the key about once a week. If it has been offline for 90 days, it asks for a quick online check.
-- One key works on **2 devices**, such as the Mac and the head unit. To move it, open **Licence** at the top of the app and deactivate it on the old device.
+- One key works on **3 devices** registered to your email, such as the Mac and the head unit. To move it, open **Licence** at the top of the app and deactivate it on the old device.
 
 ## First run (no car needed)
 1. Unzip, then double-click **Start Wrenchlight.command**. If macOS warns about an unidentified developer, right-click the file, choose Open, then Open again.
@@ -33,7 +35,7 @@ Wrenchlight needs a licence key, bought at https://wrenchlight.tekwagon.com. Pol
 Only one device can use the adapter at a time, so close xHP, BimmerLink, and similar apps first.
 
 ## Android (XTRONS head unit)
-1. Copy **Wrenchlight-0.2.apk** to a USB stick, or download it on the unit. Open it with the file manager and allow "install unknown apps" for the file manager when Android asks.
+1. Copy **Wrenchlight-0.3.apk** to a USB stick, or download it on the unit. Open it with the file manager and allow "install unknown apps" for the file manager when Android asks.
 2. Open **Wrenchlight** from the app list and enter your licence key while the unit has internet. Try **Simulator** first.
 3. With the car: join the adapter's WiFi in Android settings. If Android warns that the network has no internet, choose to stay connected. Then run the probe as above.
 4. Probe reports and `notes.json` live in `Android/data/app.wrenchlight/files/`.
@@ -43,7 +45,8 @@ The app needs Android 7 or newer. The Android version hasn't been run on a real 
 ## Known unknowns (please read)
 - THOR doesn't publish its WiFi protocol. Wrenchlight supports both likely styles: raw BMW messages over TCP, and ELM327-style commands. The probe picks between them. The default address 192.168.4.1 and the port list are educated guesses.
 - Module addresses come from the usual E-series map, and the scan shows what actually answers. Descriptions for BMW-specific codes aren't included because BMW's text lives in its own data files. You can add your own notes in `~/Wrenchlight/notes.json`, for example `{"2A82": "VANOS inlet"}`.
-- BMW-specific live values (oil temperature, VANOS, misfire counters per cylinder) are planned for the next version.
+- Oil temperature only shows if the engine computer reports it through standard OBD, which many 2007–2010 cars don't. VANOS positions and other BMW-only values need BMW's own identifiers, which aren't public; they'll be mapped on the real car.
+- Misfire counts come through standard OBD Mode 06, which works on cars whose OBD port uses CAN (E70s built from about 2007).
 
 ## For developers
 Online demo: `python3 demo/make_demo.py` rebuilds `demo/wrenchlight-demo.html`, which runs the real screens against a simulated car in the browser.

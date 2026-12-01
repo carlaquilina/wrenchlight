@@ -30,19 +30,25 @@
     addLog("rx", tel(TESTER, t, r));
     return r;
   }
-  function live() {
+  function live(all) {
     const t = (Date.now() - t0) / 1000, w = 0.5 + 0.5 * Math.sin(t / 3), rpm = 700 + 1800 * w, tp = 20 + 60 * w;
     const v = {rpm: rpm / 4 * 4, coolant: Math.min(92, 20 + t * 2), iat: 25, speed: Math.max(0, Math.floor((rpm - 800) / 30)), load: tp, throttle: tp,
-      maf: rpm / 4 * 100 / 10 / 100, timing: 12, stft1: 1.56, ltft1: 7.81, stft2: -1.56, ltft2: 2.34, volts: 13.93};
+      maf: rpm / 4 * 100 / 10 / 100, timing: 12, stft1: 1.56, ltft1: 7.81, stft2: -1.56, ltft2: 2.34, volts: 13.93,
+      oil: Math.min(105, 20 + t * 1.5), ambient: 18, fuel: 54.9, pedal: tp / 2, lambda_b1: 1, lambda_b2: 0.99, o2_b1s2: 0.7, o2_b2s2: 0.75,
+      runtime: Math.floor(t), dist_clear: 500, warmups: 12};
     const defs = [["rpm","Engine speed","rpm",0,7000],["coolant","Coolant temp","°C",-40,130],["iat","Intake air temp","°C",-40,80],["speed","Vehicle speed","km/h",0,250],
       ["load","Calculated load","%",0,100],["throttle","Throttle position","%",0,100],["maf","Mass air flow","g/s",0,300],["timing","Ignition advance","°",-20,50],
-      ["stft1","Short fuel trim B1","%",-25,25],["ltft1","Long fuel trim B1","%",-25,25],["stft2","Short fuel trim B2","%",-25,25],["ltft2","Long fuel trim B2","%",-25,25],["volts","Module voltage","V",10,16]];
-    addLog("tx", "OBD 01 (13 values)"); 
+      ["stft1","Short fuel trim B1","%",-25,25],["ltft1","Long fuel trim B1","%",-25,25],["stft2","Short fuel trim B2","%",-25,25],["ltft2","Long fuel trim B2","%",-25,25],["volts","Module voltage","V",10,16],["oil","Oil temp","°C",-40,150]].concat(all ? [
+      ["ambient","Outside air temp","°C",-40,50],["fuel","Fuel level","%",0,100],["pedal","Accelerator pedal","%",0,100],
+      ["lambda_b1","Lambda bank 1 (front)","λ",0.7,1.3],["lambda_b2","Lambda bank 2 (front)","λ",0.7,1.3],["o2_b1s2","O2 bank 1 (rear)","V",0,1.1],
+      ["o2_b2s2","O2 bank 2 (rear)","V",0,1.1],["runtime","Time since engine start","s",0,3600],["dist_clear","Distance since codes cleared","km",0,10000],
+      ["warmups","Warm-ups since codes cleared","",0,255]] : []);
+    addLog("tx", "OBD 01 (" + defs.length + " values)"); 
     return defs.map(([key, name, unit, lo, hi]) => ({key, name, unit, lo, hi, value: Math.round(v[key] * 100) / 100}));
   }
   const ok = o => ({ok: true, status: 200, json: async () => o});
   const err = (code, m) => { addLog("error", m); return {ok: false, status: code, statusText: m, json: async () => ({error: m})}; };
-  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.2.0 demo"});
+  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.3.0 demo"});
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   window.fetch = async function (path, opts) {
@@ -92,7 +98,10 @@
       addLog("info", "User confirmed clearing faults in module " + b.addr);
       kwp(parseInt(b.addr, 16), [0x14, 0xFF, 0xFF]); return ok({ok: true});
     }
-    if (p === "/api/live") { await wait(120); return ok({values: live()}); }
+    if (p === "/api/live") { await wait(120); return ok({values: live(u.searchParams.get("all") === "1")}); }
+    if (p === "/api/misfires") { await wait(400); addLog("tx", "OBD 06 A2-A9 (misfire monitor)");
+      const m = {1: [0, 0], 2: [0, 0], 3: [0, 1], 4: [0, 0], 5: [7, 4], 6: [0, 0], 7: [0, 0], 8: [1, 0]};
+      return ok({cylinders: Object.entries(m).map(([c, [recent, average]]) => ({cylinder: +c, recent, average}))}); }
     return err(404, "not found");
   };
 })();

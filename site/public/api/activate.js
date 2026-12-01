@@ -13,7 +13,7 @@ module.exports = async (req, res) => {
   if (r.status === 404) return L.send(res, 403, { error: "That licence key wasn't found. Check it and try again." });
   if (r.status === 403) {
     return L.send(res, 403, { error: L.detail(r.body, "This key can't be activated.") +
-      " If it's already on two devices, deactivate it on one of them first." });
+      " If it's already on three devices, deactivate it on one of them first." });
   }
   if (r.status !== 200 || !r.body.id) return L.send(res, 503, { error: L.detail(r.body, "The licence service is busy. Try again later.") });
   const lk = r.body.license_key || {};

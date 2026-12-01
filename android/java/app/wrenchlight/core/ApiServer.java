@@ -28,7 +28,7 @@ import org.json.JSONObject;
 public final class ApiServer {
     public interface Assets { InputStream open(String name) throws IOException; }
 
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = "0.3.0";
     private final Assets assets;
     private final File dataDir;
     private ServerSocket server;
@@ -224,7 +224,8 @@ public final class ApiServer {
             if (path.equals("/api/log")) return logAfter(q.containsKey("after") ? Integer.parseInt(q.get("after")) : 0);
             if (path.equals("/api/faults")) return obj("faults", needDiag().readFaults(Integer.parseInt(q.get("addr"), 16)));
             if (path.equals("/api/obd-faults")) return obj("faults", needDiag().obdFaults());
-            if (path.equals("/api/live")) return obj("values", needDiag().live());
+            if (path.equals("/api/live")) return obj("values", needDiag().live("1".equals(q.get("all"))));
+            if (path.equals("/api/misfires")) return needDiag().misfires();
             if (path.equals("/api/scan-progress")) { JSONObject o = obj("done", scanDone); o.put("total", scanTotal); return o; }
         } else {
             if (path.equals("/api/connect")) {
