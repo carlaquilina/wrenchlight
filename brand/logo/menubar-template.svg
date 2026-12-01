@@ -1,0 +1,2 @@
+<!-- Menu bar glyph: black on transparent; macOS tints it (template image). 18x18 pt, 2 pt strokes. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7.6" fill="none" stroke="#000" stroke-width="1.6"/><path d="M4.6 6.2 L6.7 12.4 L9 7.6 L11.3 12.4 L13.4 6.2" fill="none" stroke="#000" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>

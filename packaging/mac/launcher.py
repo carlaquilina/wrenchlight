@@ -42,9 +42,28 @@ def check_online() -> int:
     return 0
 
 
+def engine_only() -> None:
+    """Run inside the native app: serve the screens and API, no browser, no idle timer.
+    Exits when the app goes away (its pipe on our stdin closes)."""
+    httpd = server.serve(PORT)
+    threading.Thread(target=lambda: server.licence().refresh(), daemon=True).start()
+
+    def watch_parent():
+        try:
+            while sys.stdin.read(1024):
+                pass
+        except Exception:  # noqa: BLE001
+            pass
+        httpd.shutdown()
+    threading.Thread(target=watch_parent, daemon=True).start()
+    httpd.serve_forever()
+
+
 def main() -> None:
     if "--check-online" in sys.argv:
         sys.exit(check_online())
+    if "--engine" in sys.argv:
+        return engine_only()
     if already_running():
         webbrowser.open(URL)
         return

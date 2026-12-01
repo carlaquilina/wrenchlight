@@ -40,9 +40,9 @@ jobs:
           python-version: "3.12"
       - name: Build Wrenchlight.app
         run: packaging/mac/build.sh
-      - name: Bundled app can reach the licence server over HTTPS
-        run: dist/mac/Wrenchlight.app/Contents/MacOS/Wrenchlight --check-online
-      - name: Smoke test (starts, answers, serves the page)
+      - name: Bundled engine can reach the licence server over HTTPS
+        run: dist/mac/Wrenchlight.app/Contents/MacOS/engine/wrenchlight-engine --check-online
+      - name: Smoke test (the native app starts its engine, which answers and serves the screens)
         run: |
           dist/mac/Wrenchlight.app/Contents/MacOS/Wrenchlight &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/hello && break; sleep 1; done

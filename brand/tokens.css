@@ -1,0 +1,27 @@
+/* Wrenchlight brand tokens. Generated from brand/tokens.json; keep the two in step.
+   Every web screen (app, setup page, site) imports or copies these names. */
+:root {
+  --wl-ember: #D9631E; --wl-ember-ink: #FFFFFF;
+  --wl-graphite: #1D1F22; --wl-slate: #62666D;
+  --wl-paper: #F4F2EE; --wl-panel: #FFFFFF; --wl-line: #E2DED6;
+  --wl-ok: #2F8F5B; --wl-warn: #C48A12; --wl-fault: #C2412D;
+  --wl-glass: rgba(255,255,255,.62); --wl-glass-blur: blur(28px) saturate(160%);
+  --wl-font: system-ui, -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+  --wl-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --wl-r-sm: 6px; --wl-r-ctl: 8px; --wl-r-card: 12px; --wl-r-win: 14px;
+  --wl-quick: 120ms cubic-bezier(.2,.8,.2,1);
+  --wl-base: 220ms cubic-bezier(.2,.8,.2,1);
+  --wl-gentle: 360ms cubic-bezier(.16,1,.3,1);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --wl-ember: #F07A33; --wl-ember-ink: #15171A;
+    --wl-graphite: #ECEBE8; --wl-slate: #9A9EA5;
+    --wl-paper: #15171A; --wl-panel: #1E2125; --wl-line: #2E3238;
+    --wl-ok: #4CC283; --wl-warn: #E3AD3A; --wl-fault: #EF6A55;
+    --wl-glass: rgba(30,33,37,.55);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root { --wl-quick: 0ms linear; --wl-base: 0ms linear; --wl-gentle: 0ms linear; }
+}
