@@ -4,6 +4,7 @@ const L = require("./_licence.js");
 
 module.exports = async (req, res) => {
   if (req.method !== "POST") return L.send(res, 405, { error: "Use POST" });
+  if (!L.ready()) return L.send(res, 503, { error: "Licence activation isn't open yet. Try again later." });
   const b = await L.readBody(req);
   const key = L.clean(b.key, 100), device = L.clean(b.device, 64), instance = L.clean(b.instance, 64);
   if (!key || !device || !instance) return L.send(res, 400, { error: "Missing key, device or activation." });

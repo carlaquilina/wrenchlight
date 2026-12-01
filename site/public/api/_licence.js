@@ -72,6 +72,9 @@ function send(res, code, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// True once the signing key and Polar organization are configured on Vercel.
+function ready() { return !!(process.env.LICENCE_PRIVATE_KEY && process.env.POLAR_ORG_ID); }
+
 function clean(s, max) { return String(s || "").trim().slice(0, max); }
 
-module.exports = { polar, detail, benefitAllowed, keyUsable, signPass, readBody, send, clean };
+module.exports = { polar, detail, benefitAllowed, keyUsable, signPass, readBody, send, clean, ready };
