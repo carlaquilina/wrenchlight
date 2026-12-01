@@ -161,6 +161,50 @@ class TestSigner:
         return head + "." + b64(sig)
 
 
+class GuideTests(unittest.TestCase):
+    def _state(self):
+        from wrenchlight.server import State
+        return State()
+
+    def test_no_adapter(self):
+        from wrenchlight import guide
+        with tempfile.TemporaryDirectory() as d:
+            r = guide.auto_connect(self._state(), settings_path=os.path.join(d, "s.json"),
+                                   probe_fn=lambda: {"found": [], "best": None, "report": "x"})
+        self.assertFalse(r["ok"])
+        self.assertEqual(r["steps"][0]["state"], "fail")
+        self.assertIn("WiFi", r["steps"][0]["msg"])
+
+    def test_connects_then_remembers(self):
+        from wrenchlight import guide
+        from wrenchlight.simulator import SimulatedE70
+        port = free_port()
+        srv = SimServer(port, "elm327")
+        srv.start_background()
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                sp = os.path.join(d, "s.json")
+                st = self._state()
+                best = {"kind": "elm327", "host": "127.0.0.1", "port": port}
+                r = guide.auto_connect(st, settings_path=sp, probe_fn=lambda: {"found": [best], "best": best, "report": "x"})
+                self.assertTrue(r["ok"], r)
+                self.assertEqual([x["state"] for x in r["steps"]], ["done"] * 3)
+                st.disconnect()
+
+                def no_probe():
+                    raise AssertionError("should use the saved settings")
+                self.assertTrue(guide.auto_connect(st, settings_path=sp, probe_fn=no_probe)["ok"])
+                st.disconnect()
+                # ignition off: the adapter answers but no module does
+                srv.car.ecus.clear()
+                r = guide.auto_connect(st, settings_path=sp, probe_fn=no_probe)
+                self.assertFalse(r["ok"])
+                self.assertEqual(r["steps"][2]["state"], "fail")
+                self.assertIn("ignition", r["steps"][2]["msg"])
+        finally:
+            srv.shutdown()
+
+
 class LiveDataTests(unittest.TestCase):
     def test_support_bitmap(self):
         from wrenchlight import livedata

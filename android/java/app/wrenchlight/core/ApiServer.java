@@ -248,6 +248,67 @@ public final class ApiServer {
 
     private static JSONObject obj(String k, Object v) throws JSONException { JSONObject o = new JSONObject(); o.put(k, v); return o; }
 
+    private void connectLink(String mode, String host, int port) throws Exception {
+        disconnect();
+        Link l;
+        if (mode.equals("simulator")) l = new SimLink(logger);
+        else if (mode.equals("bmw-fast")) l = new BmwFastLink(host, port, logger);
+        else if (mode.equals("elm327")) l = new ElmLink(host, port, logger);
+        else throw new IOException("unknown mode " + mode);
+        link = l; diag = new Diag(l, loadNotes());
+        addLog("info", "Connected: " + mode + (mode.equals("simulator") ? "" : " " + host + ":" + port));
+    }
+
+    static final String NO_WIFI = "Can't find the adapter. Check that this device is joined to the THOR's WiFi network, "
+        + "and that the adapter is plugged in (its light should be on). If Android says the network has no internet, choose to stay connected.";
+    static final String UNKNOWN_ADAPTER = "Something on this network answered, but not like the THOR adapter. Check that this device is on "
+        + "the THOR's WiFi (not your home WiFi) and the ignition is on, then try again. If it still fails, send the report file to Claude: ";
+    static final String NO_CAR = "The adapter is working, but the car didn't answer. Turn the ignition on (the engine can stay off), "
+        + "wait a few seconds, then press Connect again.";
+
+    /** One-button connect with a plain-English checklist, same as wrenchlight/guide.py. */
+    public JSONObject autoConnect() throws Exception {
+        String[] labels = {"Find the THOR adapter on WiFi", "Adapter answers", "Car answers"};
+        JSONArray steps = new JSONArray();
+        for (String l : labels) { JSONObject st = new JSONObject(); st.put("label", l); st.put("state", "todo"); steps.put(st); }
+        JSONObject res = new JSONObject();
+        res.put("ok", false); res.put("steps", steps);
+        File sf = new File(dataDir, "settings.json");
+        JSONObject chosen = null;
+        try {
+            JSONObject saved = new JSONObject(new String(Licence.readAll(new java.io.FileInputStream(sf)), "UTF-8"));
+            Net.open(saved.getString("host"), saved.getInt("port"), 800).close();
+            chosen = saved;
+        } catch (Exception ignored) { chosen = null; }
+        if (chosen == null) {
+            JSONObject r = Probe.run(null, null, new File(dataDir, "reports"), logger);
+            if (r.getJSONArray("found").length() == 0) { fail(steps, 0, NO_WIFI); return res; }
+            steps.getJSONObject(0).put("state", "done");
+            if (r.isNull("best")) { fail(steps, 1, UNKNOWN_ADAPTER + r.optString("report")); return res; }
+            JSONObject best = r.getJSONObject("best");
+            chosen = new JSONObject();
+            chosen.put("mode", best.getString("kind")); chosen.put("host", best.getString("host")); chosen.put("port", best.getInt("port"));
+        }
+        steps.getJSONObject(0).put("state", "done");
+        try { connectLink(chosen.getString("mode"), chosen.getString("host"), chosen.getInt("port")); }
+        catch (Exception e) { fail(steps, 1, "Couldn't open the adapter (" + e.getMessage() + "). Unplug it for a few seconds, plug it back in, and try again."); return res; }
+        steps.getJSONObject(1).put("state", "done");
+        steps.getJSONObject(1).put("msg", (chosen.getString("mode").equals("bmw-fast") ? "BMW direct" : "ELM327 style") + " at " + chosen.getString("host") + ":" + chosen.getInt("port"));
+        JSONObject ident = null;
+        try { ident = diag.identify(0x12, 1500); } catch (Exception ignored) {}
+        if (ident == null) { disconnect(); fail(steps, 2, NO_CAR); return res; }
+        steps.getJSONObject(2).put("state", "done");
+        steps.getJSONObject(2).put("msg", "Engine computer (DME) answered");
+        java.io.FileOutputStream o = new java.io.FileOutputStream(sf);
+        try { o.write(chosen.toString().getBytes("UTF-8")); } finally { o.close(); }
+        res.put("ok", true); res.put("settings", chosen);
+        return res;
+    }
+
+    private static void fail(JSONArray steps, int i, String msg) throws JSONException {
+        steps.getJSONObject(i).put("state", "fail"); steps.getJSONObject(i).put("msg", msg);
+    }
+
     private Object route(String method, String path, Map<String, String> q, JSONObject b, int[] code) throws Exception {
         if (path.equals("/api/licence")) return licence.status();
         if (path.equals("/api/licence/activate") && method.equals("POST")) return licence.activate(b.optString("key"), deviceName);
@@ -266,18 +327,10 @@ public final class ApiServer {
             if (path.equals("/api/scan-progress")) { JSONObject o = obj("done", scanDone); o.put("total", scanTotal); return o; }
         } else {
             if (path.equals("/api/connect")) {
-                disconnect();
-                String mode = b.optString("mode", "simulator"), host = b.optString("host", "");
-                int port = b.optInt("port", 0);
-                Link l;
-                if (mode.equals("simulator")) l = new SimLink(logger);
-                else if (mode.equals("bmw-fast")) l = new BmwFastLink(host, port, logger);
-                else if (mode.equals("elm327")) l = new ElmLink(host, port, logger);
-                else throw new IOException("unknown mode " + mode);
-                link = l; diag = new Diag(l, loadNotes());
-                addLog("info", "Connected: " + mode + (mode.equals("simulator") ? "" : " " + host + ":" + port));
+                connectLink(b.optString("mode", "simulator"), b.optString("host", ""), b.optInt("port", 0));
                 return status();
             }
+            if (path.equals("/api/autoconnect")) { JSONObject r = autoConnect(); r.put("status", status()); return r; }
             if (path.equals("/api/disconnect")) { disconnect(); return status(); }
             if (path.equals("/api/scan")) {
                 scanDone = 0; scanTotal = 0;

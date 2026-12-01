@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, probe as probe_mod
+from . import __version__, guide, probe as probe_mod
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -185,6 +185,10 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.disconnect()
                 licence().deactivate()
                 return self._json(licence().status())
+            if u.path == "/api/autoconnect":
+                r = guide.auto_connect(STATE, log=lambda m: STATE.add_log("probe", m))
+                r["status"] = STATE.status()
+                return self._json(r)
             if u.path == "/api/connect":
                 return self._json(STATE.connect(b.get("mode", "simulator"), b.get("host", ""),
                                                 int(b.get("port") or 0)))

@@ -62,6 +62,11 @@
       if (b.mode !== "simulator") return err(502, "This online demo can't reach a real adapter. Install the app on your Mac or Android unit for that, or pick Simulator.");
       connected = true; addLog("info", "Connected: simulator"); return ok(status());
     }
+    if (p === "/api/autoconnect") { await wait(900); connected = true; addLog("info", "Connected: simulator (demo)");
+      return ok({ok: true, status: status(), steps: [
+        {label: "Find the THOR adapter on WiFi", state: "done", msg: "Demo: using a simulated adapter"},
+        {label: "Adapter answers", state: "done", msg: "Simulated"},
+        {label: "Car answers", state: "done", msg: "Simulated E70 engine computer answered"}]}); }
     if (p === "/api/disconnect") { connected = false; addLog("info", "Disconnected"); return ok(status()); }
     if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
     if (!connected) return err(502, "Not connected");

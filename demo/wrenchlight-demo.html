@@ -71,6 +71,17 @@ dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--p
 #gate .card { max-width: 440px; width: 100%; }
 #gate input { width: 100%; font-family: var(--mono); }
 .linkbtn { background: none; border: 0; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
+.btn.big { font-size: 17px; padding: 12px 26px; }
+ol.pre { margin: 6px 0 0; padding-left: 20px; } ol.pre li { margin: 3px 0; }
+.gstep { display: flex; gap: 10px; align-items: flex-start; margin-top: 12px; }
+.gstep .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+  border: 1px solid var(--line); background: var(--bg); }
+.gstep.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.gstep.fail .dot { background: var(--bad); border-color: var(--bad); color: #fff; }
+.gstep.run .dot { border-color: var(--accent); }
+.gstep .m { color: var(--muted); font-size: 14px; } .gstep.fail .m { color: var(--ink); }
+details.adv > summary { cursor: pointer; font-weight: 600; }
+details.adv .card { border: 0; padding: 12px 0 0; margin: 0; background: none; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .split { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
 @media (max-width: 760px) { .split { grid-template-columns: 1fr; } header, nav, main { padding-left: 16px; padding-right: 16px; } }
@@ -93,7 +104,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 <div id="gate">
   <div class="card">
     <h2>Enter your licence key</h2>
-    <p class="hint">Wrenchlight needs a licence key. Activation needs the internet once; after that the app works offline in the car.</p>
+    <p class="hint">Paste the key from the email Polar sent you, or finish the steps at <a href="https://wrenchlight.tekwagon.com/setup/" target="_blank" rel="noopener">wrenchlight.tekwagon.com/setup</a>, which passes the key over for you. Activation needs the internet once; after that the app works offline in the car.</p>
     <input id="licKey" placeholder="Paste your key here" autocomplete="off" spellcheck="false">
     <p id="licMsg" class="hint" style="min-height:1.2em"></p>
     <div class="row"><button class="btn primary" id="btnActivate">Activate</button>
@@ -109,9 +120,23 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 </nav>
 <main>
   <section id="connect" class="active">
-    <div class="card">
+    <div class="card" id="guide">
       <h2>Connect to the car</h2>
-      <p class="hint">Join the adapter's WiFi on this device first, with the ignition on. Use <b>Simulator</b> to try everything without a car.</p>
+      <ol class="pre">
+        <li>Plug the THOR adapter into the OBD port under the dashboard, driver's side.</li>
+        <li>Turn the ignition on. The engine can stay off.</li>
+        <li>Join the THOR's WiFi network on this device.</li>
+      </ol>
+      <div class="row" style="margin-top:12px">
+        <button class="btn primary big" id="btnAuto">Connect</button>
+        <button class="btn" id="btnSim">Try with a simulated car</button>
+      </div>
+      <div id="guideSteps"></div>
+    </div>
+    <details class="card adv"><summary>Advanced: manual settings and adapter probe</summary>
+    <div class="card">
+      <h2>Manual settings</h2>
+      <p class="hint">Only needed if the automatic connect can't work it out.</p>
       <div class="row">
         <div><label>Connection type</label>
           <select id="mode">
@@ -134,6 +159,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
       </div>
       <div id="probeOut" class="mono" style="margin-top:12px;white-space:pre-wrap"></div>
     </div>
+    </details>
   </section>
 
   <section id="modules">
@@ -277,6 +303,11 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
       if (b.mode !== "simulator") return err(502, "This online demo can't reach a real adapter. Install the app on your Mac or Android unit for that, or pick Simulator.");
       connected = true; addLog("info", "Connected: simulator"); return ok(status());
     }
+    if (p === "/api/autoconnect") { await wait(900); connected = true; addLog("info", "Connected: simulator (demo)");
+      return ok({ok: true, status: status(), steps: [
+        {label: "Find the THOR adapter on WiFi", state: "done", msg: "Demo: using a simulated adapter"},
+        {label: "Adapter answers", state: "done", msg: "Simulated"},
+        {label: "Car answers", state: "done", msg: "Simulated E70 engine computer answered"}]}); }
     if (p === "/api/disconnect") { connected = false; addLog("info", "Disconnected"); return ok(status()); }
     if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
     if (!connected) return err(502, "Not connected");
@@ -354,6 +385,26 @@ $("#btnConnect").onclick = async () => {
 };
 $("#btnDisconnect").onclick = async () => { setStatus(await api("/api/disconnect", {})); stopLive(); };
 
+function renderGuide(steps, running) {
+  $("#guideSteps").innerHTML = steps.map((st, i) => `<div class="gstep ${st.state === "todo" && running === i ? "run" : st.state}">
+    <div class="dot">${st.state === "done" ? "✓" : st.state === "fail" ? "!" : i + 1}</div>
+    <div><div>${esc(st.label)}${st.state === "todo" && running === i ? " …" : ""}</div>${st.msg ? `<div class="m">${esc(st.msg)}</div>` : ""}</div></div>`).join("");
+}
+const GUIDE = ["Find the THOR adapter on WiFi", "Adapter answers", "Car answers"];
+$("#btnAuto").onclick = async () => {
+  const b = $("#btnAuto"); b.disabled = true;
+  renderGuide(GUIDE.map(label => ({label, state: "todo"})), 0);
+  try { const r = await api("/api/autoconnect", {});
+    renderGuide(r.steps); setStatus(r.status);
+    if (r.ok) { toast("Connected to the car"); setTimeout(() => document.querySelector('nav button[data-tab="modules"]').click(), 900); }
+  } catch (e) { renderGuide([{label: GUIDE[0], state: "fail", msg: e.message}]); }
+  b.disabled = false;
+};
+$("#btnSim").onclick = async () => {
+  try { setStatus(await api("/api/connect", {mode: "simulator"}));
+    renderGuide([{label: "Simulated car connected", state: "done", msg: "Nothing here talks to a real car. Try Modules, Fault codes and Live data."}]);
+  } catch (e) { toast(e.message); }
+};
 $("#btnProbe").onclick = async () => {
   const b = $("#btnProbe"); b.disabled = true; $("#probeOut").textContent = "Probing… this can take up to a minute.";
   try { const r = await api("/api/probe", {hosts: $("#probeHosts").value});

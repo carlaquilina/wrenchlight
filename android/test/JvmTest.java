@@ -130,6 +130,11 @@ public class JvmTest {
         h.setRequestMethod("POST"); h.setDoOutput(true); h.setRequestProperty("Content-Type", "text/plain");
         h.getOutputStream().write("{\"addr\":\"12\",\"confirm\":\"CLEAR\"}".getBytes("UTF-8"));
         check(h.getResponseCode() == 403, "plain-text form posts are refused");
+        // guided connect: remembered settings pointing at the simulated ELM adapter
+        java.io.FileOutputStream so = new java.io.FileOutputStream(new File(tmp, "settings.json"));
+        so.write(("{\"mode\":\"elm327\",\"host\":\"127.0.0.1\",\"port\":" + args[1] + "}").getBytes("UTF-8")); so.close();
+        JSONObject ac = s.autoConnect();
+        check(ac.getBoolean("ok") && ac.getJSONArray("steps").getJSONObject(2).getString("state").equals("done"), "guided connect " + ac);
         System.out.println("HTTP on " + port + " fails=" + fails);
         if (args.length > 4) Thread.sleep(Long.parseLong(args[4]));
         System.exit(fails == 0 ? 0 : 1);
