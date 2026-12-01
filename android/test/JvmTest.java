@@ -143,7 +143,10 @@ public class JvmTest {
         h.getOutputStream().write("{\"on\":false}".getBytes("UTF-8"));
         check(!new JSONObject(text(h)).getBoolean("on"), "sharing turns off");
         boolean closed = false;
-        try { conn(vp, "/", null).getResponseCode(); } catch (java.io.IOException e) { closed = true; }
+        for (int i = 0; i < 20 && !closed; i++) {  // the OS can take a moment to release the port
+            try { java.net.Socket so = new java.net.Socket(); so.connect(new java.net.InetSocketAddress("127.0.0.1", vp), 500); so.close(); Thread.sleep(100); }
+            catch (java.io.IOException e) { closed = true; }
+        }
         check(closed, "viewer port closed after turning off");
     }
 
