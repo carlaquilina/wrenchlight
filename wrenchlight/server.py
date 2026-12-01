@@ -16,6 +16,7 @@ from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
 
 WEB = os.path.join(os.path.dirname(__file__), "web")
 LICENCE: Licence | None = None
+LAST_REQUEST = time.monotonic()  # the Mac app quits after a long idle spell
 OPEN_PATHS = ("/", "/index.html", "/api/hello", "/api/licence", "/api/licence/activate", "/api/licence/deactivate")
 # The website may ask "is Wrenchlight running here?" (GET /api/hello) and nothing else.
 SITE_ORIGINS = ("https://wrenchlight.tekwagon.com",)
@@ -135,6 +136,8 @@ class Handler(BaseHTTPRequestHandler):
             raise Unlicensed("Wrenchlight needs a licence key. Open the Licence screen to enter one.")
 
     def do_GET(self) -> None:
+        global LAST_REQUEST
+        LAST_REQUEST = time.monotonic()
         u = urlparse(self.path)
         q = parse_qs(u.query)
         try:

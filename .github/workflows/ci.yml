@@ -27,3 +27,26 @@ jobs:
         with:
           name: Wrenchlight-apk
           path: android/build/Wrenchlight.apk
+
+  mac-app:
+    strategy:
+      matrix:
+        os: [macos-14, macos-13]   # Apple silicon and Intel
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Wrenchlight.app
+        run: packaging/mac/build.sh
+      - name: Smoke test (starts, answers, serves the page)
+        run: |
+          dist/mac/Wrenchlight.app/Contents/MacOS/Wrenchlight &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/hello && break; sleep 1; done
+          curl -sf http://127.0.0.1:8765/ | grep -q Wrenchlight
+          kill %1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wrenchlight-mac-${{ matrix.os }}
+          path: dist/mac/*.zip
