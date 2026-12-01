@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Wrenchlight</title>
-<link rel="icon" href="/icon.png">
+<link rel="icon" href="/icon.svg">
 <style>
 /* Layout: one centered column, a workshop-dark panel with the app's orange accent. */
 :root {
@@ -31,6 +31,8 @@ h1 { font-size: clamp(28px, 5vw, 40px); line-height: 1.15; margin: 28px 0 10px; 
 a.card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit;
   background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
 a.card:hover, a.card:focus-visible { border-color: var(--accent); outline: none; }
+.card.soon { display: flex; flex-direction: column; gap: 4px; background: var(--panel); border: 1px dashed var(--line); border-radius: 14px; padding: 16px 18px; color: var(--muted); }
+.card.soon b { font-size: 17px; color: var(--ink); } .card.soon small { font-size: 13.5px; }
 a.card.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 a.card b { font-size: 17px; }
 a.card small { opacity: .8; font-size: 13.5px; }
@@ -42,29 +44,21 @@ code { font-family: var(--mono); font-size: 14px; background: var(--panel); bord
 </head>
 <body>
 <div class="wrap">
-  <div class="brand"><img src="/icon.png" alt=""> Wrench<span>light</span></div>
+  <div class="brand"><img src="/icon.svg" alt=""> Wrench<span>light</span></div>
   <h1>Read-only diagnostics for the E70 X5 4.8i</h1>
   <p class="lede">Scan the car's modules, read and clear fault codes, and watch live engine data over the THOR WiFi adapter. It runs on a Mac or an Android head unit and can't change any settings on the car.</p>
 
   <div class="actions">
     <a class="card primary" href="/demo/"><b>Try the demo</b><small>Runs in your browser with a simulated X5</small></a>
-    <a class="card" href="/downloads/Wrenchlight-0.1.apk"><b>Android app</b><small>For the XTRONS head unit · Android 7+ · v0.1</small></a>
-    <a class="card" href="/downloads/wrenchlight-mac-0.1.zip"><b>Mac app</b><small>Unzip and double-click Start Wrenchlight · v0.1</small></a>
+    <div class="card soon"><b>Mac and Android apps</b><small>Available soon with a licence key</small></div>
   </div>
 
   <h2>Connect to the car</h2>
   <ol>
     <li>Plug the THOR adapter into the OBD port and turn the ignition on.</li>
     <li>Join the adapter's WiFi on the Mac or head unit. On a Mac, if it won't connect, set a manual IP of <code>192.168.4.100</code> with mask <code>255.255.255.0</code>.</li>
-    <li>Open Wrenchlight, go to <b>Connect</b> and press <b>Run probe</b>. It finds the adapter's settings for you.</li>
+    <li>Open Wrenchlight and enter your licence key, then go to <b>Connect</b> and press <b>Run probe</b>. It finds the adapter's settings for you.</li>
   </ol>
-
-  <h2>Android install</h2>
-  <ul>
-    <li>Download the APK on the unit, or copy it over on a USB stick, then open it from the file manager.</li>
-    <li>Allow "install unknown apps" for the file manager when Android asks.</li>
-    <li>If Android warns that the adapter's WiFi has no internet, choose to stay connected.</li>
-  </ul>
 
   <p class="note">Version 0.1. It has been tested against a simulated car, not yet against the real THOR adapter. Coding and module programming aren't possible in this version. The only change it can make on the car is clearing fault codes, and only after you type CLEAR to confirm.</p>
 </div>
