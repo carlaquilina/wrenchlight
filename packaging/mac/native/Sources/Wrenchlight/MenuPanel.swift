@@ -4,7 +4,6 @@ import SwiftUI
 /// The glass panel that drops down from the menu bar icon.
 struct MenuPanel: View {
     @EnvironmentObject var engine: Engine
-    @Environment(\.openWindow) private var openWindow
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -123,8 +122,7 @@ struct MenuPanel: View {
     }
 
     private func showWindow() {
-        openWindow(id: "main")
-        NSApp.activate(ignoringOtherApps: true)
+        AppDelegate.shared?.showMainWindow()
     }
 
     private func format(_ v: LiveValue) -> String {

@@ -31,28 +31,10 @@ struct MainWindow: View {
         .frame(minWidth: 860, minHeight: 600)
         .animation(Brand.gentle, value: loaded)
         .onAppear { withAnimation(.timingCurve(0.16, 1, 0.3, 1, duration: 1.1)) { drawn = 1 } }
-        .background(WindowChrome())
     }
 
     private var isFailed: Bool { if case .failed = engine.phase { return true } else { return false } }
     private var failure: String? { if case .failed(let m) = engine.phase { return m } else { return nil } }
-}
-
-/// Hides the title bar strip so the glass runs to the top edge, keeping the traffic lights.
-struct WindowChrome: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let v = NSView()
-        DispatchQueue.main.async {
-            guard let w = v.window else { return }
-            w.titlebarAppearsTransparent = true
-            w.titleVisibility = .hidden
-            w.styleMask.insert(.fullSizeContentView)
-            w.isMovableByWindowBackground = true
-            w.backgroundColor = .clear
-        }
-        return v
-    }
-    func updateNSView(_ nsView: NSView, context: Context) {}
 }
 
 struct WebScreens: NSViewRepresentable {

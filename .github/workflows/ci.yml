@@ -47,7 +47,7 @@ jobs:
           dist/mac/Wrenchlight.app/Contents/MacOS/Wrenchlight &
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8765/api/hello && break; sleep 1; done
           curl -sf http://127.0.0.1:8765/ | grep -q Wrenchlight
-          sleep 4
+          sleep 6
           screencapture -x dist/mac/screenshot-window.png || true
           kill %1 || true
       - uses: actions/upload-artifact@v4
