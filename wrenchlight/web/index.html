@@ -508,7 +508,7 @@ async function keyFromLink() {
 (async () => { renderModules(); if (await checkLicence()) start(); else await keyFromLink();
   try { const t = localStorage.getItem("tab"); if (t) document.querySelector(`nav button[data-tab="${t}"]`)?.click(); } catch (e) {} })();
 // --- service functions -------------------------------------------------
-const SVC_GROUPS = {service: "Service", adaptation: "Adaptations", coding: "Coding"};
+const SVC_GROUPS = {service: "Service", component: "Component tests", adaptation: "Adaptations", coding: "Coding"};
 const SVC_RISK = {low: "Low risk", medium: "Medium risk", high: "High risk"};
 let svcList = [], svcCurrent = null;
 async function loadService() {

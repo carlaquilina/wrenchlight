@@ -38,7 +38,7 @@ class Step:
 @dataclass(frozen=True)
 class Function:
     key: str
-    group: str  # service | adaptation | coding
+    group: str  # service | component | adaptation | coding
     title: str
     summary: str
     risk: str  # low | medium | high
@@ -73,6 +73,15 @@ FUNCTIONS: list[Function] = [
              "Tells the engine computer a new battery is fitted so it charges it correctly. Do this "
              "every time the battery is replaced.",
              "low", modules.DME, (IGNITION, "The new battery is the same type and size as the old one")),
+    # --- component tests ----------------------------------------------
+    Function("emf-values", "component", "Parking brake: live values",
+             "Shows what the electric parking brake module sees: motor current, clamping force, "
+             "switch and position. Read-only.",
+             "low", 0x32, (IGNITION,)),
+    Function("emf-release-apply", "component", "Parking brake: release and apply",
+             "Commands the parking brake motor to release or apply while you watch the values, to "
+             "find a sticking caliper, a weak motor or a bad switch.",
+             "medium", 0x32, (IGNITION, "The car is on level ground, in P, with the wheels chocked")),
     # --- adaptations ---------------------------------------------------
     Function("egs-adapt-reset", "adaptation", "Reset gearbox adaptations",
              "Clears the shift adaptations the ZF 6HP has learned. Useful after a fluid change. "
