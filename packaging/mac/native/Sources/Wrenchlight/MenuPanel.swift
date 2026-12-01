@@ -4,6 +4,7 @@ import SwiftUI
 /// The glass panel that drops down from the menu bar icon.
 struct MenuPanel: View {
     @EnvironmentObject var engine: Engine
+    @ObservedObject private var updater = Updater.shared
     @State private var openAtLogin = SMAppService.mainApp.status == .enabled
 
     var body: some View {
@@ -18,6 +19,7 @@ struct MenuPanel: View {
                     .transition(.opacity)
             }
             actions
+            updateRow
             Divider().opacity(0.5)
             footer
         }
@@ -98,6 +100,31 @@ struct MenuPanel: View {
             }
         }
         .disabled(engine.phase == .starting)
+    }
+
+    @ViewBuilder private var updateRow: some View {
+        switch updater.state {
+        case .downloading(let v):
+            Label("Downloading version \(v)…", systemImage: "arrow.down.circle")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        case .ready(let v):
+            HStack {
+                Label("Version \(v) is ready. It installs when you disconnect.", systemImage: "sparkles")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                Spacer()
+                Button("Install now") { engine.disconnect(); updater.install() }
+                    .buttonStyle(.plain).font(.system(size: 11, weight: .semibold)).foregroundStyle(Brand.ember)
+            }
+        case .installing(let v):
+            Label("Installing version \(v)…", systemImage: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+        case .blocked(let why):
+            Label(why, systemImage: "exclamationmark.circle")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        case .idle:
+            EmptyView()
+        }
     }
 
     private var footer: some View {

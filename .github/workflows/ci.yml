@@ -50,6 +50,33 @@ jobs:
           sleep 6
           screencapture -x dist/mac/screenshot-window.png || true
           kill %1 || true
+      - name: Self-update test (an installed copy finds a signed newer build, swaps itself and relaunches)
+        run: |
+          set -x
+          pkill -f Wrenchlight || true; sleep 2
+          T=$RUNNER_TEMP/upd; mkdir -p $T/apps $T/new $T/www
+          cp -R dist/mac/Wrenchlight.app $T/apps/
+          cp -R dist/mac/Wrenchlight.app $T/new/
+          plutil -replace CFBundleShortVersionString -string 9.9.9 $T/new/Wrenchlight.app/Contents/Info.plist
+          codesign --force --deep --sign - $T/new/Wrenchlight.app
+          (cd $T/new && ditto -c -k --keepParent Wrenchlight.app $T/www/new.zip)
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out $T/key.pem
+          PUB=$(openssl rsa -in $T/key.pem -RSAPublicKey_out -outform DER | base64 | tr -d '\n')
+          SHA=$(shasum -a 256 $T/www/new.zip | cut -d' ' -f1)
+          ARCH=$(uname -m)
+          printf '{"version": "9.9.9", "mac": {"%s": {"url": "http://127.0.0.1:8099/new.zip", "sha256": "%s"}}}' "$ARCH" "$SHA" > $T/www/latest.json
+          openssl dgst -sha256 -sign $T/key.pem $T/www/latest.json | base64 > $T/www/latest.json.sig
+          (cd $T/www && python3 -m http.server 8099 >/dev/null 2>&1 &)
+          sleep 1
+          WL_UPDATE_URL=http://127.0.0.1:8099/latest.json WL_UPDATE_PUBKEY="$PUB" $T/apps/Wrenchlight.app/Contents/MacOS/Wrenchlight &
+          for i in $(seq 1 60); do
+            V=$(plutil -extract CFBundleShortVersionString raw $T/apps/Wrenchlight.app/Contents/Info.plist 2>/dev/null || true)
+            [ "$V" = "9.9.9" ] && break; sleep 1
+          done
+          echo "installed version: $V"; test "$V" = "9.9.9"
+          sleep 5
+          pgrep -fl "$T/apps/Wrenchlight.app/Contents/MacOS/Wrenchlight"
+          pkill -f Wrenchlight || true
       - uses: actions/upload-artifact@v4
         with:
           name: Wrenchlight-mac-${{ matrix.os }}

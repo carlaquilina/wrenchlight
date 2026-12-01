@@ -22,7 +22,9 @@ final class Engine: ObservableObject {
     static let port = 8765
     static let base = URL(string: "http://127.0.0.1:\(port)")!
 
-    @Published var phase: Phase = .starting
+    @Published var phase: Phase = .starting {
+        didSet { if oldValue == .connected, phase != .connected { Updater.shared.connectionChanged(connected: false) } }
+    }
     @Published var mode: String?
     @Published var licensed = false
     @Published var faults: Int?

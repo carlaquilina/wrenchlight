@@ -25,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Self.shared = self
         Engine.shared.start()
+        Updater.shared.start()
         // Opening the app shows the window straight away; it then lives on in the menu bar.
         showMainWindow()
     }

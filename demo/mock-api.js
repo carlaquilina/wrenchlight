@@ -48,7 +48,7 @@
   }
   const ok = o => ({ok: true, status: 200, json: async () => o});
   const err = (code, m) => { addLog("error", m); return {ok: false, status: code, statusText: m, json: async () => ({error: m})}; };
-  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.4.0 demo"});
+  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.5.0 demo"});
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   window.fetch = async function (path, opts) {
