@@ -66,8 +66,9 @@ jobs:
           ARCH=$(uname -m)
           printf '{"version": "9.9.9", "mac": {"%s": {"url": "http://127.0.0.1:8099/new.zip", "sha256": "%s"}}}' "$ARCH" "$SHA" > $T/www/latest.json
           openssl dgst -sha256 -sign $T/key.pem $T/www/latest.json | base64 > $T/www/latest.json.sig
-          (cd $T/www && python3 -m http.server 8099 >/dev/null 2>&1 &)
-          sleep 1
+          nohup python3 -m http.server 8099 --bind 127.0.0.1 --directory $T/www > $T/http.log 2>&1 &
+          for i in $(seq 1 20); do curl -sf -o /dev/null http://127.0.0.1:8099/latest.json && break; sleep 0.5; done
+          curl -sf http://127.0.0.1:8099/latest.json
           WL_UPDATE_URL=http://127.0.0.1:8099/latest.json WL_UPDATE_PUBKEY="$PUB" $T/apps/Wrenchlight.app/Contents/MacOS/Wrenchlight &
           for i in $(seq 1 60); do
             V=$(plutil -extract CFBundleShortVersionString raw $T/apps/Wrenchlight.app/Contents/Info.plist 2>/dev/null || true)
@@ -75,6 +76,7 @@ jobs:
           done
           echo "installed version: $V"
           log show --last 3m --style compact --predicate 'eventMessage CONTAINS "Wrenchlight update"' | tail -30 || true
+          cat $T/http.log || true
           test "$V" = "9.9.9"
           sleep 5
           pgrep -fl "$T/apps/Wrenchlight.app/Contents/MacOS/Wrenchlight"
