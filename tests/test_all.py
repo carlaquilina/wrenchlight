@@ -108,6 +108,25 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(demo, [f.to_dict() for f in self.service.FUNCTIONS],
                          "demo/mock-api.js SERVICE is stale; regenerate it from wrenchlight/service.py")
 
+    def test_demo_readings_match(self):
+        from wrenchlight import bmwjobs
+        src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "demo", "mock-api.js")).read()
+        line = next(x for x in src.splitlines() if x.strip().startswith("const READINGS = "))
+        self.assertEqual(json.loads(line.strip()[len("const READINGS = "):].rstrip(";")), bmwjobs.readings())
+
+    def test_approved_reads_only_read(self):
+        from wrenchlight import bmwjobs
+        self.assertTrue(bmwjobs.APPROVED_READS)
+        for k in bmwjobs.APPROVED_READS:
+            self.assertEqual(bmwjobs.BY_KEY[k].request[0], 0x22, k)
+        self.assertNotIn("dme-battery-register", bmwjobs.APPROVED_READS)
+        with tempfile.TemporaryDirectory() as d:
+            r = bmwjobs.run_read(self.runner.diag.link, "dme-battery-pm1", d)  # simulator: synthetic
+            self.assertIn("ok", r)
+            self.assertEqual(len(os.listdir(d)), 1)
+        with self.assertRaises(bmwjobs.ReadError):
+            bmwjobs.run_read(self.runner.diag.link, "dme-battery-register")
+
     def test_unproven_never_runs(self):
         import dataclasses
         f = dataclasses.replace(self.service.BY_KEY["clear-all-faults"], key="t", status="unproven")

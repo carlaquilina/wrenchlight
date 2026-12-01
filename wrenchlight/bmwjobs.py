@@ -30,6 +30,9 @@ LSMC/RSMC) have no address of their own: they sit behind the FRM's LIN gateway
 """
 from __future__ import annotations
 
+import json
+import os
+import time
 from dataclasses import dataclass
 
 CAPTURED_TARGET = "Captured on target E70/module"
@@ -178,3 +181,33 @@ def read_data(request: bytes, response: bytes) -> bytes:
     if response[1:3] != request[1:3]:
         raise ReadError("Answer is for identifier %s, not %s" % (response[1:3].hex().upper(), request[1:3].hex().upper()))
     return bytes(response[3:])
+
+
+# Carl approved these reads on 2026-12-01 ("Yes, reads only"): $22 requests taken from BMW's
+# job notes, shown as raw bytes until a capture from his car confirms how to decode them.
+APPROVED_READS = tuple(j.key for j in JOBS if j.read_only and j.request[0] == 0x22)
+CAPTURE_DIR = os.path.expanduser("~/Wrenchlight/captures")
+
+
+def readings() -> list[dict]:
+    return [BY_KEY[k].to_dict() for k in APPROVED_READS]
+
+
+def run_read(link, key: str, capture_dir: str = CAPTURE_DIR) -> dict:
+    """Send one approved read and save the exchange, so it can become evidence."""
+    if key not in APPROVED_READS:
+        raise ReadError("Unknown or not approved reading %r" % key)
+    j = BY_KEY[key]
+    out = j.to_dict()
+    out["time"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        resp = link.kwp(j.address, j.request, 2.0)
+        out["reply"] = resp.hex(" ").upper()
+        out["data"] = read_data(j.request, resp).hex(" ").upper()
+        out["ok"] = True
+    except (ReadError, TimeoutError) as e:
+        out["ok"], out["error"] = False, str(e) or "no answer"
+    os.makedirs(capture_dir, exist_ok=True)
+    with open(os.path.join(capture_dir, "%s-%s.json" % (time.strftime("%Y%m%d-%H%M%S"), key)), "w") as fh:
+        json.dump(out, fh, indent=2)
+    return out

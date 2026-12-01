@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, guide, probe as probe_mod, service, share
+from . import __version__, bmwjobs, guide, probe as probe_mod, service, share
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -176,6 +176,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not STATE.runner:
                     return self._json({"functions": [f.to_dict() for f in service.FUNCTIONS]})
                 return self._json({"functions": STATE.runner.catalogue()})
+            if u.path == "/api/readings":
+                return self._json({"readings": bmwjobs.readings()})
             if u.path == "/api/scan-progress":
                 d, t = STATE.scan_progress
                 return self._json({"done": d, "total": t})
@@ -230,6 +232,11 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/service/run":
                 self._need_diag()
                 return self._json(STATE.runner.run(str(b.get("key", "")), str(b.get("confirm", ""))))
+            if u.path == "/api/readings/read":
+                diag = self._need_diag()
+                r = bmwjobs.run_read(diag.link, str(b.get("key", "")))
+                STATE.add_log("info", "Reading %s: %s" % (r["key"], r.get("reply") or r.get("error")))
+                return self._json(r)
             if u.path == "/api/probe":
                 hosts = [h.strip() for h in (b.get("hosts") or "").split(",") if h.strip()] or None
                 r = probe_mod.probe(hosts, log=lambda s: STATE.add_log("probe", s))
@@ -255,7 +262,8 @@ class RemoteHandler(Handler):
         if origin and urlparse(origin).netloc != self.headers.get("Host"):
             return True
         # Viewers watch; anything that changes the car only runs from the main device.
-        changes_car = self.command == "POST" and (path.startswith("/api/service/") or path == "/api/clear")
+        changes_car = self.command == "POST" and (path.startswith("/api/service/") or path == "/api/clear"
+                                                   or path.startswith("/api/readings/"))
         return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car
 
     def _viewer_ok(self) -> bool:

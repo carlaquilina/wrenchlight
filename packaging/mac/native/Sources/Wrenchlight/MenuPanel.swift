@@ -141,6 +141,10 @@ struct MenuPanel: View {
                     }
                 }
             Spacer()
+            Text("v\(Updater.shared.current)")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(.tertiary)
+                .help("Wrenchlight version")
             Button("Quit") { NSApp.terminate(nil) }
                 .buttonStyle(.plain)
                 .font(.system(size: 11))
