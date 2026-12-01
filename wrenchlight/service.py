@@ -114,6 +114,11 @@ FUNCTIONS: list[Function] = [
              "Reads and saves the coding of every module, so any later change can be put back. "
              "Read-only: nothing in the car changes.",
              "low", ALL_MODULES, (IGNITION, CHARGER)),
+    Function("ahl-off", "coding", "Turn off adaptive headlights",
+             "Codes the light module to stop using the swivelling (adaptive) headlights, which clears "
+             "a nagging adaptive-light fault. It won't fix a headlight that is out because of a dead "
+             "bulb, ballast or headlight control unit. Can be put back from the backup.",
+             "high", 0x72, (IGNITION, CHARGER, "A coding backup was made today")),
     Function("coding-change", "coding", "Change coding options",
              "Turns features on or off, such as lights, comfort opening and the hidden menus. "
              "Always backs up first.",
