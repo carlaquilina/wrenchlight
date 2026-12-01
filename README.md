@@ -40,6 +40,8 @@ The app needs Android 7 or newer. The Android version hasn't been run on a real 
 - BMW-specific live values (oil temperature, VANOS, misfire counters per cylinder) are planned for the next version.
 
 ## For developers
+Online demo: `python3 demo/make_demo.py` rebuilds `demo/wrenchlight-demo.html`, which runs the real screens against a simulated car in the browser.
+
 Android: `android/build-apk.sh` builds the APK without the Android SDK, and `android/test-engine.sh` runs the Android engine on a desktop Java against the simulated car. Set `KEYSTORE` to the same signing key each time, so updates install over the old app.
 
 `python3 -m unittest tests.test_all` runs the tests against a simulated car using both adapter styles. To run a fake adapter on a TCP port, use **Start Simulated Car.command** or `python3 -m wrenchlight.simulator --mode elm327 --port 35001`.

@@ -1,0 +1,410 @@
+<title>Wrenchlight</title>
+<style>
+:root {
+  --bg: #f4f2ee; --panel: #ffffff; --ink: #1d1f22; --muted: #6b6f76; --line: #e2ded6;
+  --accent: #d9631e; --accent-ink: #ffffff; --ok: #2f8f5b; --warn: #c48a12; --bad: #c2412d;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { color-scheme: dark;
+    --bg: #15171a; --panel: #1e2125; --ink: #ecebe8; --muted: #9a9ea5; --line: #2e3238;
+    --accent: #f07a33; --accent-ink: #15171a; --ok: #4cc283; --warn: #e3ad3a; --bad: #ef6a55;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+header { display: flex; align-items: center; gap: 14px; padding: 14px 20px;
+  border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+.brand { font-weight: 700; letter-spacing: .02em; font-size: 16px; }
+.brand span { color: var(--accent); }
+.pill { font-size: 12px; padding: 3px 10px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); }
+.pill.on { color: var(--ok); border-color: var(--ok); }
+.ro { margin-left: auto; font-size: 12px; color: var(--muted); }
+nav { display: flex; gap: 4px; padding: 10px 20px 0; flex-wrap: wrap; }
+nav button { background: none; border: 0; padding: 8px 14px; border-radius: 8px 8px 0 0; color: var(--muted);
+  font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
+nav button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+main { padding: 18px 20px 60px; max-width: 1100px; }
+section { display: none; } section.active { display: block; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+h2 { font-size: 15px; margin: 0 0 10px; }
+p.hint { color: var(--muted); margin: 4px 0 12px; }
+label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+input, select { font: inherit; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--bg); color: var(--ink); min-width: 0; }
+button.btn { font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); cursor: pointer; }
+button.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.btn.danger { color: var(--bad); border-color: var(--bad); }
+button.btn:disabled { opacity: .5; cursor: default; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; color: var(--muted); font-weight: 500; }
+tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--bg); }
+.mono { font-family: var(--mono); font-size: 12.5px; }
+.code { font-family: var(--mono); font-weight: 700; }
+.tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; margin: 0 4px 2px 0;
+  border: 1px solid var(--line); color: var(--muted); }
+.tag.now { color: var(--bad); border-color: var(--bad); }
+.tag.mil { color: var(--warn); border-color: var(--warn); }
+.empty { color: var(--muted); padding: 10px 0; }
+.ok { color: var(--ok); } .bad { color: var(--bad); }
+.gauges { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.g { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+.g .n { font-size: 12px; color: var(--muted); }
+.g .v { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0 6px; }
+.g .v small { font-size: 12px; color: var(--muted); font-weight: 500; margin-left: 3px; }
+.bar { height: 5px; background: var(--line); border-radius: 3px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+#log { font-family: var(--mono); font-size: 12px; max-height: 60vh; overflow: auto; white-space: pre-wrap;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
+#log .tx { color: var(--accent); } #log .rx { color: var(--ok); } #log .error { color: var(--bad); }
+#log .probe, #log .info { color: var(--muted); }
+#toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+  padding: 9px 16px; border-radius: 10px; font-size: 13px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+#toast.show { opacity: 1; }
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); max-width: 440px; }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+.split { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+@media (max-width: 760px) { .split { grid-template-columns: 1fr; } header, nav, main { padding-left: 16px; padding-right: 16px; } }
+
+:root[data-theme="dark"] {
+    --bg: #15171a; --panel: #1e2125; --ink: #ecebe8; --muted: #9a9ea5; --line: #2e3238;
+    --accent: #f07a33; --accent-ink: #15171a; --ok: #4cc283; --warn: #e3ad3a; --bad: #ef6a55;
+   color-scheme: dark; }
+.demo-note { background: var(--accent); color: var(--accent-ink); font-size: 13px; padding: 7px 20px; }
+@media (max-width: 760px) { .demo-note { padding-left: 16px; padding-right: 16px; } }
+</style>
+<div class="demo-note">Online demo with a simulated E70. Install the app on your Mac or Android unit to connect to the car.</div>
+
+<header>
+  <div class="brand">Wrench<span>light</span></div>
+  <div id="conn" class="pill">Not connected</div>
+  <div class="ro">Read-only mode</div>
+</header>
+<nav>
+  <button data-tab="connect" class="active">Connect</button>
+  <button data-tab="modules">Modules</button>
+  <button data-tab="faults">Fault codes</button>
+  <button data-tab="live">Live data</button>
+  <button data-tab="log">Log</button>
+</nav>
+<main>
+  <section id="connect" class="active">
+    <div class="card">
+      <h2>Connect to the car</h2>
+      <p class="hint">Join the adapter's WiFi on this device first, with the ignition on. Use <b>Simulator</b> to try everything without a car.</p>
+      <div class="row">
+        <div><label>Connection type</label>
+          <select id="mode">
+            <option value="simulator" selected>Simulator (no car)</option>
+            <option value="bmw-fast">WiFi adapter: BMW direct</option>
+            <option value="elm327">WiFi adapter: ELM327 style</option>
+          </select></div>
+        <div><label>Adapter address</label><input id="host" value="192.168.4.1" size="14"></div>
+        <div><label>Port</label><input id="port" value="35000" size="6"></div>
+        <button class="btn primary" id="btnConnect">Connect</button>
+        <button class="btn" id="btnDisconnect">Disconnect</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Not sure which settings? Run the adapter probe</h2>
+      <p class="hint">Tries the usual addresses and ports, sends only "identify" requests, and saves a report file (its location is shown when it finishes). It fills in the settings above if it finds a match.</p>
+      <div class="row">
+        <div style="flex:1;min-width:200px"><label>Extra addresses to try (optional, comma separated)</label><input id="probeHosts" style="width:100%" placeholder="192.168.4.1, 192.168.0.10"></div>
+        <button class="btn" id="btnProbe">Run probe</button>
+      </div>
+      <div id="probeOut" class="mono" style="margin-top:12px;white-space:pre-wrap"></div>
+    </div>
+  </section>
+
+  <section id="modules">
+    <div class="card">
+      <h2>Modules on the car</h2>
+      <p class="hint">Asks each control module to identify itself. Quick scan checks the modules an E70 normally has; full scan checks every address and takes about a minute.</p>
+      <div class="row">
+        <button class="btn primary" id="btnScan">Quick scan</button>
+        <button class="btn" id="btnScanFull">Full scan</button>
+        <span id="scanProg" class="hint"></span>
+      </div>
+    </div>
+    <div class="card"><table><thead><tr><th>Addr</th><th>Module</th><th>Identification</th></tr></thead>
+      <tbody id="modTable"><tr><td colspan="3" class="empty">No scan yet.</td></tr></tbody></table></div>
+  </section>
+
+  <section id="faults">
+    <div class="split">
+      <div class="card">
+        <h2>Choose a module</h2>
+        <p class="hint">Run a module scan first, or pick the engine here.</p>
+        <table><tbody id="faultMods"></tbody></table>
+        <div style="margin-top:12px"><button class="btn" id="btnObd">Generic OBD-II codes</button></div>
+      </div>
+      <div class="card">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <h2 id="faultTitle" style="margin:0">Fault memory</h2>
+          <div class="row">
+            <button class="btn" id="btnRefresh" disabled>Read again</button>
+            <button class="btn danger" id="btnClear" disabled>Clear faults…</button>
+          </div>
+        </div>
+        <div id="faultBody" class="empty">Pick a module.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="live">
+    <div class="card">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div><h2 style="margin:0">Live engine data</h2>
+          <p class="hint" style="margin:4px 0 0">Standard OBD-II values from the engine computer, refreshed about once a second.</p></div>
+        <button class="btn primary" id="btnLive">Start</button>
+      </div>
+    </div>
+    <div class="gauges" id="gauges"></div>
+  </section>
+
+  <section id="log">
+    <div class="row" style="margin-bottom:10px"><button class="btn" id="btnCopyLog">Copy log</button>
+      <span class="hint">Every byte sent to and received from the car.</span></div>
+    <div id="log"></div>
+  </section>
+</main>
+
+<dialog id="clearDlg">
+  <h2>Clear fault memory?</h2>
+  <p>This erases the stored faults in <b id="clearName"></b>. It is a write to the module, though a routine one. Faults that are still present will come back.</p>
+  <p class="hint">Type CLEAR to confirm.</p>
+  <input id="clearConfirm" autocomplete="off" style="width:100%">
+  <div class="row" style="justify-content:flex-end;margin-top:14px">
+    <button class="btn" id="clearCancel">Cancel</button>
+    <button class="btn danger" id="clearGo">Clear faults</button>
+  </div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+// Browser-only stand-in for the Wrenchlight engine, so the screens can be tried
+// without installing anything. It answers the same API with a simulated E70.
+(function () {
+  const TESTER = 0xF1;
+  const hex = b => b.map(x => x.toString(16).toUpperCase().padStart(2, "0")).join(" ");
+  const tel = (t, s, d) => { const h = [0x80 | d.length, t, s, ...d]; return hex([...h, h.reduce((a, b) => a + b, 0) & 0xFF]); };
+  const MODS = {0x00:["JBE","Junction box electronics"],0x01:["ACSM","Airbag / crash safety module"],0x02:["SZL","Steering column switch cluster"],
+    0x12:["DME","Engine control (Bosch ME9.2, N62)"],0x18:["EGS","Automatic transmission (ZF 6HP)"],0x19:["VTG","Transfer case (xDrive)"],
+    0x1C:["LDM","Longitudinal dynamics management"],0x29:["DSC","Dynamic stability control / ABS"],0x2E:["EDC","Electronic damper control"],
+    0x38:["EHC","Rear air suspension"],0x40:["CAS","Car access system"],0x56:["FZD","Roof function centre"],0x5D:["KBM","Body basic module"],
+    0x60:["KOMBI","Instrument cluster"],0x63:["CCC/CIC","Head unit / navigation"],0x64:["PDC","Park distance control"],0x6D:["SM","Seat module"],
+    0x71:["AHM","Trailer module"],0x72:["FRM","Footwell module (lights)"],0x73:["CID","Central information display"],0x78:["IHKA","Climate control"],0xA0:["CIC","Car information computer"]};
+  const ecus = {0x12:{part:"7568412",f:[[0x2A82,0x60],[0x29E0,0x20]]},0x18:{part:"7572633",f:[]},0x29:{part:"6780120",f:[[0x5E20,0x20]]},
+    0x40:{part:"6943835",f:[]},0x60:{part:"9187066",f:[]},0x72:{part:"6981467",f:[[0xA6B4,0x60]]},0x78:{part:"9195470",f:[]}};
+  const STORAGE = ["No fault stored","Stored, not present now","Present, maturing","Present now"];
+  const SAE = {P0171:"System too lean (bank 1)",P0303:"Cylinder 3 misfire"};
+  const t0 = Date.now();
+  let connected = false, seq = 0, prog = {done: 0, total: 0};
+  const log = [];
+  const addLog = (d, text) => { log.push({n: ++seq, t: new Date().toTimeString().slice(0, 8), d, text}); if (log.length > 600) log.shift(); };
+
+  function kwp(t, p) {
+    addLog("tx", tel(t, TESTER, p));
+    const e = ecus[t];
+    if (!e) return null;
+    let r;
+    if (p[0] === 0x1A) r = [0x5A, 0x80, ..."0000".split("").map(c => c.charCodeAt(0)), ...e.part.split("").map(c => c.charCodeAt(0)), 1, 2, 3];
+    else if (p[0] === 0x18) r = [0x58, e.f.length, ...e.f.flatMap(([c, s]) => [c >> 8, c & 0xFF, s])];
+    else if (p[0] === 0x14) { e.f = []; r = [0x54, 0xFF, 0xFF]; }
+    addLog("rx", tel(TESTER, t, r));
+    return r;
+  }
+  function live() {
+    const t = (Date.now() - t0) / 1000, w = 0.5 + 0.5 * Math.sin(t / 3), rpm = 700 + 1800 * w, tp = 20 + 60 * w;
+    const v = {rpm: rpm / 4 * 4, coolant: Math.min(92, 20 + t * 2), iat: 25, speed: Math.max(0, Math.floor((rpm - 800) / 30)), load: tp, throttle: tp,
+      maf: rpm / 4 * 100 / 10 / 100, timing: 12, stft1: 1.56, ltft1: 7.81, stft2: -1.56, ltft2: 2.34, volts: 13.93};
+    const defs = [["rpm","Engine speed","rpm",0,7000],["coolant","Coolant temp","°C",-40,130],["iat","Intake air temp","°C",-40,80],["speed","Vehicle speed","km/h",0,250],
+      ["load","Calculated load","%",0,100],["throttle","Throttle position","%",0,100],["maf","Mass air flow","g/s",0,300],["timing","Ignition advance","°",-20,50],
+      ["stft1","Short fuel trim B1","%",-25,25],["ltft1","Long fuel trim B1","%",-25,25],["stft2","Short fuel trim B2","%",-25,25],["ltft2","Long fuel trim B2","%",-25,25],["volts","Module voltage","V",10,16]];
+    addLog("tx", "OBD 01 (13 values)"); 
+    return defs.map(([key, name, unit, lo, hi]) => ({key, name, unit, lo, hi, value: Math.round(v[key] * 100) / 100}));
+  }
+  const ok = o => ({ok: true, status: 200, json: async () => o});
+  const err = (code, m) => { addLog("error", m); return {ok: false, status: code, statusText: m, json: async () => ({error: m})}; };
+  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.1.0 demo"});
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  window.fetch = async function (path, opts) {
+    const u = new URL(path, "https://demo.local/"), b = opts && opts.body ? JSON.parse(opts.body) : {};
+    const p = u.pathname;
+    if (p === "/api/status") return ok(status());
+    if (p === "/api/log") { const a = +u.searchParams.get("after") || 0; return ok(log.filter(e => e.n > a)); }
+    if (p === "/api/scan-progress") return ok(prog);
+    if (p === "/api/connect") {
+      if (b.mode !== "simulator") return err(502, "This online demo can't reach a real adapter. Install the app on your Mac or Android unit for that, or pick Simulator.");
+      connected = true; addLog("info", "Connected: simulator"); return ok(status());
+    }
+    if (p === "/api/disconnect") { connected = false; addLog("info", "Disconnected"); return ok(status()); }
+    if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
+    if (!connected) return err(502, "Not connected");
+    if (p === "/api/scan") {
+      const addrs = b.full ? [...Array(256).keys()].filter(a => ![0xF1, 0x33, 0xDF, 0xEF].includes(a)) : Object.keys(MODS).map(Number);
+      const found = [];
+      for (let i = 0; i < addrs.length; i++) {
+        prog = {done: i + 1, total: addrs.length};
+        await wait(b.full ? 8 : 60);
+        const r = kwp(addrs[i], [0x1A, 0x80]);
+        if (!r) continue;
+        const m = MODS[addrs[i]] || ["?", "Unknown module"], body = r.slice(2);
+        found.push({address: addrs[i].toString(16).toUpperCase().padStart(2, "0"), short: m[0], name: m[1], known: !!MODS[addrs[i]],
+          ident_hex: hex(body), ident_text: body.map(c => c >= 32 && c < 127 ? String.fromCharCode(c) : ".").join("")});
+      }
+      return ok({modules: found});
+    }
+    if (p === "/api/faults") {
+      await wait(250);
+      const r = kwp(parseInt(u.searchParams.get("addr"), 16), [0x18, 0x02, 0xFF, 0xFF]);
+      if (!r) return err(504, "no answer from 0x" + u.searchParams.get("addr"));
+      const out = [];
+      for (let i = 0; i < r[1]; i++) {
+        const [hi, lo, st] = r.slice(2 + 3 * i, 5 + 3 * i), flags = [STORAGE[(st >> 5) & 3]];
+        if (st & 0x80) flags.push("Warning lamp requested");
+        out.push({code: (hi * 256 + lo).toString(16).toUpperCase().padStart(4, "0"), status: st.toString(16).toUpperCase(), kind: "bmw", description: "", flags});
+      }
+      return ok({faults: out});
+    }
+    if (p === "/api/obd-faults") { await wait(250); addLog("tx", "OBD 03"); addLog("rx", "OBD 43 02 01 71 03 03");
+      return ok({faults: ["P0171", "P0303"].map(c => ({code: c, status: null, kind: "obd", description: SAE[c], flags: []}))}); }
+    if (p === "/api/clear") {
+      if (b.confirm !== "CLEAR") return err(400, "Clearing needs confirmation");
+      addLog("info", "User confirmed clearing faults in module " + b.addr);
+      kwp(parseInt(b.addr, 16), [0x14, 0xFF, 0xFF]); return ok({ok: true});
+    }
+    if (p === "/api/live") { await wait(120); return ok({values: live()}); }
+    return err(404, "not found");
+  };
+})();
+
+</script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+let modules = [], current = null, liveTimer = null, logAfter = 0, logText = [];
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("show"), 3500); }
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} : {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const j = await r.json().catch(() => ({error: "Bad reply"}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("active", s.id === b.dataset.tab));
+  try { localStorage.setItem("tab", b.dataset.tab); } catch (e) {}
+});
+
+function setStatus(s) { const c = $("#conn");
+  c.textContent = s.connected ? "Connected · " + s.mode : "Not connected"; c.classList.toggle("on", s.connected); }
+
+$("#btnConnect").onclick = async () => {
+  try { setStatus(await api("/api/connect", {mode: $("#mode").value, host: $("#host").value, port: $("#port").value}));
+    toast("Connected"); } catch (e) { toast(e.message); }
+};
+$("#btnDisconnect").onclick = async () => { setStatus(await api("/api/disconnect", {})); stopLive(); };
+
+$("#btnProbe").onclick = async () => {
+  const b = $("#btnProbe"); b.disabled = true; $("#probeOut").textContent = "Probing… this can take up to a minute.";
+  try { const r = await api("/api/probe", {hosts: $("#probeHosts").value});
+    $("#probeOut").textContent = r.lines.join("\n") + "\n\nReport saved: " + r.report;
+    if (r.best) { $("#mode").value = r.best.kind; $("#host").value = r.best.host; $("#port").value = r.best.port; toast("Found it. Settings filled in."); }
+  } catch (e) { $("#probeOut").textContent = e.message; } b.disabled = false;
+};
+
+async function scan(full) {
+  $("#btnScan").disabled = $("#btnScanFull").disabled = true;
+  const poll = setInterval(async () => { const p = await api("/api/scan-progress");
+    if (p.total) $("#scanProg").textContent = `Checked ${p.done} of ${p.total}`; }, 400);
+  try { const r = await api("/api/scan", {full}); modules = r.modules; renderModules();
+    $("#scanProg").textContent = `${modules.length} modules answered`; }
+  catch (e) { toast(e.message); $("#scanProg").textContent = ""; }
+  clearInterval(poll); $("#btnScan").disabled = $("#btnScanFull").disabled = false;
+}
+$("#btnScan").onclick = () => scan(false);
+$("#btnScanFull").onclick = () => scan(true);
+
+function renderModules() {
+  $("#modTable").innerHTML = modules.length ? modules.map(m => `<tr class="pick" data-a="${m.address}">
+    <td class="mono">${m.address}</td><td><b>${esc(m.short)}</b><br><span class="hint">${esc(m.name)}</span></td>
+    <td class="mono">${esc(m.ident_text)}<br><span class="hint">${esc(m.ident_hex)}</span></td></tr>`).join("")
+    : `<tr><td colspan="3" class="empty">No modules answered. Check the connection and ignition.</td></tr>`;
+  const list = modules.length ? modules : [{address: "12", short: "DME", name: "Engine control"}];
+  $("#faultMods").innerHTML = list.map(m => `<tr class="pick" data-a="${m.address}"><td class="mono">${m.address}</td>
+    <td><b>${esc(m.short)}</b> <span class="hint">${esc(m.name)}</span></td></tr>`).join("");
+  document.querySelectorAll("tr.pick").forEach(tr => tr.onclick = () => {
+    document.querySelector('nav button[data-tab="faults"]').click(); readFaults(tr.dataset.a); });
+}
+
+async function readFaults(addr) {
+  const m = modules.find(x => x.address === addr) || {address: addr, short: addr === "12" ? "DME" : "0x" + addr};
+  current = m; $("#faultTitle").textContent = `Fault memory · ${m.short} (0x${addr})`;
+  $("#faultBody").innerHTML = `<div class="empty">Reading…</div>`;
+  $("#btnRefresh").disabled = false; $("#btnClear").disabled = false;
+  try { const r = await api("/api/faults?addr=" + addr); renderFaults(r.faults, true); }
+  catch (e) { $("#faultBody").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+}
+function renderFaults(list, bmw) {
+  if (!list.length) { $("#faultBody").innerHTML = `<div class="empty ok">No faults stored.</div>`; return; }
+  $("#faultBody").innerHTML = `<table><thead><tr><th>Code</th><th>Status</th><th>Description</th></tr></thead><tbody>` +
+    list.map(f => `<tr><td class="code">${esc(f.code)}</td><td>${(f.flags || []).map(x =>
+      `<span class="tag ${/now/.test(x) ? "now" : /lamp/i.test(x) ? "mil" : ""}">${esc(x)}</span>`).join("")}
+      ${f.status ? `<span class="hint mono">${f.status}</span>` : ""}</td>
+      <td>${esc(f.description) || `<span class="hint">${bmw ? "BMW code. Add your own note in Wrenchlight/notes.json" : "No description"}</span>`}</td></tr>`).join("") + `</tbody></table>`;
+}
+$("#btnRefresh").onclick = () => current && (current.obd ? $("#btnObd").click() : readFaults(current.address));
+$("#btnObd").onclick = async () => {
+  current = {obd: true}; $("#faultTitle").textContent = "Generic OBD-II codes (engine)";
+  $("#btnRefresh").disabled = false; $("#btnClear").disabled = true;
+  $("#faultBody").innerHTML = `<div class="empty">Reading…</div>`;
+  try { renderFaults((await api("/api/obd-faults")).faults, false); }
+  catch (e) { $("#faultBody").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+};
+$("#btnClear").onclick = () => { if (!current || current.obd) return;
+  $("#clearName").textContent = `${current.short} (0x${current.address})`; $("#clearConfirm").value = ""; $("#clearDlg").showModal(); };
+$("#clearCancel").onclick = () => $("#clearDlg").close();
+$("#clearGo").onclick = async () => {
+  if ($("#clearConfirm").value.trim().toUpperCase() !== "CLEAR") { toast("Type CLEAR to confirm"); return; }
+  $("#clearDlg").close();
+  try { await api("/api/clear", {addr: current.address, confirm: "CLEAR"}); toast("Faults cleared"); readFaults(current.address); }
+  catch (e) { toast(e.message); }
+};
+
+function stopLive() { clearTimeout(liveTimer); liveTimer = null; $("#btnLive").textContent = "Start"; }
+async function liveTick() {
+  try { const r = await api("/api/live");
+    $("#gauges").innerHTML = r.values.map(v => { const pct = v.value == null ? 0 : Math.max(0, Math.min(100, (v.value - v.lo) / (v.hi - v.lo) * 100));
+      return `<div class="g"><div class="n">${esc(v.name)}</div><div class="v">${v.value == null ? "–" : v.value}<small>${esc(v.unit)}</small></div>
+        <div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join("");
+  } catch (e) { toast(e.message); stopLive(); return; }
+  if (liveTimer !== null) liveTimer = setTimeout(liveTick, 1000);
+}
+$("#btnLive").onclick = () => { if (liveTimer !== null) return stopLive(); liveTimer = 0; $("#btnLive").textContent = "Stop"; liveTick(); };
+
+async function pollLog() {
+  try { const items = await api("/api/log?after=" + logAfter);
+    if (items.length) { const el = $("#log"); const stick = el.scrollTop + el.clientHeight >= el.scrollHeight - 20;
+      for (const e of items) { logAfter = e.n; const line = `${e.t}  ${e.d.padEnd(5)} ${e.text}`; logText.push(line);
+        const d = document.createElement("div"); d.className = e.d; d.textContent = line; el.appendChild(d); }
+      while (el.childNodes.length > 800) el.removeChild(el.firstChild);
+      if (stick) el.scrollTop = el.scrollHeight; }
+  } catch (e) {}
+  setTimeout(pollLog, 800);
+}
+$("#btnCopyLog").onclick = async () => { try { await navigator.clipboard.writeText(logText.join("\n")); toast("Log copied"); } catch (e) { toast("Copy failed"); } };
+
+(async () => { renderModules(); setStatus(await api("/api/status")); pollLog();
+  try { const t = localStorage.getItem("tab"); if (t) document.querySelector(`nav button[data-tab="${t}"]`)?.click(); } catch (e) {} })();
+</script>

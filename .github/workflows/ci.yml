@@ -1,0 +1,27 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Mac app tests (simulated car)
+        run: python -m unittest tests.test_all -v
+      - name: Android engine tests (simulated car)
+        run: android/test-engine.sh
+      - name: Build APK (throwaway signing key, for testing only)
+        run: android/build-apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Wrenchlight-apk
+          path: android/build/Wrenchlight.apk
