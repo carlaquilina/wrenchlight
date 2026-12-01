@@ -21,7 +21,7 @@ import urllib.request
 import uuid
 
 BASE_URL = os.environ.get("WRENCHLIGHT_LICENCE_URL", "https://wrenchlight.tekwagon.com")
-BUY_URL = os.environ.get("WRENCHLIGHT_BUY_URL", "https://wrenchlight.tekwagon.com/#buy")
+BUY_URL = os.environ.get("WRENCHLIGHT_BUY_URL", "https://buy.polar.sh/polar_cl_JcQhNTosU0MEFBA8BPvrAFzjnFg9h2DcmGzat4MRNe4")
 DIR = os.path.expanduser("~/Wrenchlight")
 FILE = os.path.join(DIR, "licence.json")
 REFRESH_AFTER = 7 * 86400

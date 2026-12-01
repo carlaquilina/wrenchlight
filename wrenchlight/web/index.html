@@ -335,6 +335,7 @@ $("#btnActivate").onclick = async () => {
 };
 $("#btnLic").onclick = async () => {
   await checkLicence(); if (!lic.licensed) return;
+  if (lic.demo) { window.open(lic.buy_url, "_blank", "noopener"); return; }
   const exp = new Date(lic.expires * 1000).toLocaleDateString();
   if (confirm(`Licensed to ${lic.email || "you"} (key ${lic.key_hint}).\nNext online check due by ${exp}.\n\nMove this licence to another device? Press OK to deactivate it here.`)) {
     try { await api("/api/licence/deactivate", {}); toast("Deactivated on this device"); } catch (e) { toast(e.message); }

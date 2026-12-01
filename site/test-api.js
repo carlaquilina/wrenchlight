@@ -28,7 +28,7 @@ global.fetch = async (url, opts) => {
   if (action === "deactivate") return reply(204);
 };
 
-const api = (name) => require(path.join(__dirname, "public/api", name + ".js"));
+const api = (name) => require(path.join(__dirname, "api", name + ".js"));
 function call(name, body, method = "POST") {
   return new Promise((resolve) => {
     const res = { headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(s) { resolve({ code: this.statusCode, body: JSON.parse(s) }); } };

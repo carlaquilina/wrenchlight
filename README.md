@@ -1,4 +1,4 @@
-# Wrenchlight 0.1 (read-only diagnostics for the E70 X5 4.8i)
+# Wrenchlight 0.2 (read-only diagnostics for the E70 X5 4.8i)
 
 Wrenchlight runs on your Mac (it opens in your browser) or as an Android app, for example on the XTRONS head unit. Both versions have the same screens. It talks to the car through the THOR WiFi adapter.
 
@@ -12,10 +12,16 @@ Wrenchlight runs on your Mac (it opens in your browser) or as an Android app, fo
 
 A built-in **read-only guard** blocks every module service except identify, read faults, read data, and tester present. It also blocks clearing faults unless you confirm. Coding, adaptations, and programming are not possible in this version.
 
+## Licence key
+Wrenchlight needs a licence key, bought at https://wrenchlight.tekwagon.com. Polar emails the key after payment.
+- The first time you open the app, paste the key and press **Activate**. This needs the internet once, so do it at home, not on the adapter's WiFi.
+- After that it works offline. When the device is online, the app quietly re-checks the key about once a week. If it has been offline for 90 days, it asks for a quick online check.
+- One key works on **2 devices**, such as the Mac and the head unit. To move it, open **Licence** at the top of the app and deactivate it on the old device.
+
 ## First run (no car needed)
 1. Unzip, then double-click **Start Wrenchlight.command**. If macOS warns about an unidentified developer, right-click the file, choose Open, then Open again.
    If Python is missing, the file offers to install Apple's command line tools. Run it again when that finishes.
-2. In the app, choose **Simulator (no car)** and click Connect. Then try Modules, Fault codes, and Live data.
+2. Enter your licence key. Then, in the app, choose **Simulator (no car)** and click Connect. Then try Modules, Fault codes, and Live data.
 
 ## With the car and the THOR adapter
 1. Plug the adapter into the OBD port (driver's footwell) and turn the ignition on. The engine can be off.
@@ -27,8 +33,8 @@ A built-in **read-only guard** blocks every module service except identify, read
 Only one device can use the adapter at a time, so close xHP, BimmerLink, and similar apps first.
 
 ## Android (XTRONS head unit)
-1. Copy **Wrenchlight-0.1.apk** to a USB stick, or download it on the unit. Open it with the file manager and allow "install unknown apps" for the file manager when Android asks.
-2. Open **Wrenchlight** from the app list. Try **Simulator** first.
+1. Copy **Wrenchlight-0.2.apk** to a USB stick, or download it on the unit. Open it with the file manager and allow "install unknown apps" for the file manager when Android asks.
+2. Open **Wrenchlight** from the app list and enter your licence key while the unit has internet. Try **Simulator** first.
 3. With the car: join the adapter's WiFi in Android settings. If Android warns that the network has no internet, choose to stay connected. Then run the probe as above.
 4. Probe reports and `notes.json` live in `Android/data/app.wrenchlight/files/`.
 
@@ -43,5 +49,7 @@ The app needs Android 7 or newer. The Android version hasn't been run on a real 
 Online demo: `python3 demo/make_demo.py` rebuilds `demo/wrenchlight-demo.html`, which runs the real screens against a simulated car in the browser.
 
 Android: `android/build-apk.sh` builds the APK without the Android SDK, and `android/test-engine.sh` runs the Android engine on a desktop Java against the simulated car. Set `KEYSTORE` to the same signing key each time, so updates install over the old app.
+
+Licences: `site/public/api/` holds the activation service (Vercel functions that call Polar's public licence-key API and sign a 90-day pass). It needs the Vercel env vars `LICENCE_PRIVATE_KEY`, `POLAR_ORG_ID` and `POLAR_BENEFIT_ID`. The apps check passes offline with the public key in `licensing/`. `node site/test-api.js` tests the service against a fake Polar.
 
 `python3 -m unittest tests.test_all` runs the tests against a simulated car using both adapter styles. To run a fake adapter on a TCP port, use **Start Simulated Car.command** or `python3 -m wrenchlight.simulator --mode elm327 --port 35001`.

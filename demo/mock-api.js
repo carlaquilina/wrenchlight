@@ -42,12 +42,13 @@
   }
   const ok = o => ({ok: true, status: 200, json: async () => o});
   const err = (code, m) => { addLog("error", m); return {ok: false, status: code, statusText: m, json: async () => ({error: m})}; };
-  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.1.0 demo"});
+  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.2.0 demo"});
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   window.fetch = async function (path, opts) {
     const u = new URL(path, "https://demo.local/"), b = opts && opts.body ? JSON.parse(opts.body) : {};
     const p = u.pathname;
+    if (p === "/api/licence") return ok({licensed: true, demo: true, buy_url: "https://buy.polar.sh/polar_cl_JcQhNTosU0MEFBA8BPvrAFzjnFg9h2DcmGzat4MRNe4"});
     if (p === "/api/status") return ok(status());
     if (p === "/api/log") { const a = +u.searchParams.get("after") || 0; return ok(log.filter(e => e.n > a)); }
     if (p === "/api/scan-progress") return ok(prog);

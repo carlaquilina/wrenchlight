@@ -24,7 +24,7 @@ import org.json.JSONObject;
  */
 public final class Licence {
     public static String baseUrl = "https://wrenchlight.tekwagon.com";
-    public static String buyUrl = "https://wrenchlight.tekwagon.com/#buy";
+    public static String buyUrl = "https://buy.polar.sh/polar_cl_JcQhNTosU0MEFBA8BPvrAFzjnFg9h2DcmGzat4MRNe4";
     static final long REFRESH_AFTER = 7L * 86400;
     static final BigInteger PUB_N = new BigInteger("ac9e9e67d5b5e05d5cbcd01aaa63165bf5ce28a1c7e675d83b1db71ffbef2d5ce9b86efedb4d8d5df9deaba61f55c785f39842170bc9514ed6caf81af4336f13f1155887acb18d1266a3a9c379491dfc7f3b42c3095e91e9ebf93b5caa1c4da9bb639c2d724cc33584b94bf4338b164e5b1e94ab85176add25abf18fbaf8e2de05f663cb2bc95e1a8dc6ca2fdd4498af17840969f9143dad2bd3422a412b8ea0042730391c68f0a3bb09f974e4fc797ba137eb436862aaf466238da44609a25ef79afa1ec68ce2c6e9575a77e24516a5306027ff8e72322f2f34619ca4d587ff5d4400b030aed541b571a6286f54a35d8dec6c6dc56e9eb39854a085dcf53d9f", 16);
     static final BigInteger PUB_E = BigInteger.valueOf(65537);
