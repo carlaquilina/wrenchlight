@@ -26,6 +26,8 @@ nav button { background: none; border: 0; padding: 8px 14px; border-radius: 8px 
   font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
 nav button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 main { padding: 18px 20px 60px; max-width: 1100px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
 section { display: none; } section.active { display: block; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
 h2 { font-size: 15px; margin: 0 0 10px; }
@@ -68,6 +70,7 @@ tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--bg); }
 dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); max-width: 440px; }
 #gate { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
 #gate.show { display: flex; }
+body:has(#gate.show) > :not(#gate) { visibility: hidden; }
 #gate .card { max-width: 440px; width: 100%; }
 #gate input { width: 100%; font-family: var(--mono); }
 .linkbtn { background: none; border: 0; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
@@ -86,7 +89,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .split { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
 @media (max-width: 760px) { .split { grid-template-columns: 1fr; } header, nav, main { padding-left: 16px; padding-right: 16px; } }
 /* Inside the native Mac app (?native=1): real glass behind, so the page draws see-through. */
-html.native, html.native body { background: transparent; }
+html.native, html.native body, html.native #gate { background: transparent; }
 html.native header { background: transparent; border-bottom-color: transparent; padding-left: 86px; padding-top: 12px;
   -webkit-app-region: drag; }
 html.native header button { -webkit-app-region: no-drag; }

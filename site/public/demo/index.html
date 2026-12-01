@@ -36,6 +36,8 @@ nav button { background: none; border: 0; padding: 8px 14px; border-radius: 8px 
   font: inherit; cursor: pointer; border-bottom: 2px solid transparent; }
 nav button.active { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 main { padding: 18px 20px 60px; max-width: 1100px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+a:hover { text-decoration-thickness: 2px; }
 section { display: none; } section.active { display: block; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
 h2 { font-size: 15px; margin: 0 0 10px; }
@@ -78,6 +80,7 @@ tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--bg); }
 dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink); max-width: 440px; }
 #gate { position: fixed; inset: 0; background: var(--bg); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 50; }
 #gate.show { display: flex; }
+body:has(#gate.show) > :not(#gate) { visibility: hidden; }
 #gate .card { max-width: 440px; width: 100%; }
 #gate input { width: 100%; font-family: var(--mono); }
 .linkbtn { background: none; border: 0; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; text-decoration: underline; }
@@ -95,6 +98,19 @@ details.adv .card { border: 0; padding: 12px 0 0; margin: 0; background: none; }
 dialog::backdrop { background: rgba(0,0,0,.45); }
 .split { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
 @media (max-width: 760px) { .split { grid-template-columns: 1fr; } header, nav, main { padding-left: 16px; padding-right: 16px; } }
+/* Inside the native Mac app (?native=1): real glass behind, so the page draws see-through. */
+html.native, html.native body, html.native #gate { background: transparent; }
+html.native header { background: transparent; border-bottom-color: transparent; padding-left: 86px; padding-top: 12px;
+  -webkit-app-region: drag; }
+html.native header button { -webkit-app-region: no-drag; }
+html.native .card { background: color-mix(in srgb, var(--panel) 82%, transparent); border-color: color-mix(in srgb, var(--line) 70%, transparent);
+  box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.06); }
+/* Brand motion: things that appear ease in; Reduce Motion turns it off. */
+section.active { animation: wl-in 360ms cubic-bezier(.16,1,.3,1); }
+@keyframes wl-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+nav button, .btn { transition: background-color 120ms cubic-bezier(.2,.8,.2,1), color 120ms cubic-bezier(.2,.8,.2,1), transform 120ms cubic-bezier(.2,.8,.2,1); }
+.btn:active { transform: scale(.98); }
+@media (prefers-reduced-motion: reduce) { section.active { animation: none; } nav button, .btn { transition: none; } }
 
 :root[data-theme="dark"] {
     --bg: #15171a; --panel: #1e2125; --ink: #ecebe8; --muted: #9a9ea5; --line: #2e3238;
@@ -316,7 +332,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
   }
   const ok = o => ({ok: true, status: 200, json: async () => o});
   const err = (code, m) => { addLog("error", m); return {ok: false, status: code, statusText: m, json: async () => ({error: m})}; };
-  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.3.0 demo"});
+  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.4.0 demo"});
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   window.fetch = async function (path, opts) {
@@ -386,6 +402,7 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 
 </script>
 <script>
+if (/[?&]native=1/.test(location.search)) document.documentElement.classList.add("native");
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 let modules = [], current = null, liveTimer = null, logAfter = 0, logText = [];
