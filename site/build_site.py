@@ -26,9 +26,9 @@ shutil.copy(os.path.join(here, "vercel.json"), os.path.join(dist, "vercel.json")
 open(os.path.join(dist, "robots.txt"), "w").write("User-agent: *\nDisallow: /\n")
 # Downloads are public: both apps refuse to work without an activated licence key.
 apk, mac_arm, mac_intel = sys.argv[1], sys.argv[2], sys.argv[3]
-shutil.copy(apk, os.path.join(dist, "downloads", "wrenchlight-android-0.3.apk"))
-shutil.copy(mac_arm, os.path.join(dist, "downloads", "wrenchlight-mac-0.3-arm64.zip"))
-shutil.copy(mac_intel, os.path.join(dist, "downloads", "wrenchlight-mac-0.3-x86_64.zip"))
+shutil.copy(apk, os.path.join(dist, "downloads", "wrenchlight-android-0.4.apk"))
+shutil.copy(mac_arm, os.path.join(dist, "downloads", "wrenchlight-mac-0.4-arm64.zip"))
+shutil.copy(mac_intel, os.path.join(dist, "downloads", "wrenchlight-mac-0.4-x86_64.zip"))
 shutil.copytree(os.path.join(here, "api"), os.path.join(dist, "api"))
 shutil.copy(os.path.join(here, "icon.svg"), os.path.join(dist, "icon.svg"))
 print("built", dist)

@@ -34,7 +34,7 @@ import org.json.JSONObject;
 public final class ApiServer {
     public interface Assets { InputStream open(String name) throws IOException; }
 
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.4.0";
     private final Assets assets;
     private final File dataDir;
     private ServerSocket server;
