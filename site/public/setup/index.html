@@ -123,7 +123,7 @@ async function macArch() {
     const r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ""; if (/Intel|AMD|Radeon|NVIDIA/i.test(r)) return "x86_64"; } catch (e) {}
   return "arm64";
 }
-const macZip = arch => "/downloads/wrenchlight-mac-0.4-" + arch + ".zip";
+const macZip = arch => "/downloads/wrenchlight-mac-0.5-" + arch + ".zip";
 
 const gatekeeper = `<p class="hint">The first time, macOS stops it because Wrenchlight isn't from the App Store:</p>
   <div class="shot"><div class="t">"Wrenchlight" Not Opened</div><div>Apple could not verify "Wrenchlight" is free of malware…</div>
@@ -152,7 +152,7 @@ function unlock() {
     watchMac();
   } else if (device === "android") {
     $("#s2title").textContent = "Install the Android app";
-    $("#s2body").innerHTML = `<a class="btn primary" href="/downloads/wrenchlight-android-0.4.apk">Download the app</a>
+    $("#s2body").innerHTML = `<a class="btn primary" href="/downloads/wrenchlight-android-0.5.apk">Download the app</a>
       <ol><li>Open the downloaded file. If Android says it can't install apps from this source, tap <b>Settings</b>, turn on <b>Allow from this source</b>, and go back.</li>
       <li>Tap <b>Install</b>. If Play Protect warns about an unknown app, tap <b>Install anyway</b>.</li></ol>
       <div class="row"><button class="btn" id="installed">It's installed</button></div>`;
@@ -189,7 +189,7 @@ async function watchMac() {
 function showOpen(unsure, already) {
   mark("#s3", "open");
   if (device === "android") {
-    const fallback = encodeURIComponent(location.origin + "/downloads/wrenchlight-android-0.4.apk");
+    const fallback = encodeURIComponent(location.origin + "/downloads/wrenchlight-android-0.5.apk");
     const href = `intent://open?key=${encodeURIComponent(key)}#Intent;scheme=wrenchlight;package=app.wrenchlight;S.browser_fallback_url=${fallback};end`;
     $("#s3body").innerHTML = `<a class="btn primary" href="${href}">Open Wrenchlight</a>
       <p class="hint">The app opens and activates your key by itself. You'll see "Licence activated".</p>`;
