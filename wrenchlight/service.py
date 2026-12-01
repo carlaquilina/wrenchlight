@@ -69,6 +69,10 @@ FUNCTIONS: list[Function] = [
              "Resets the oil, brake, microfilter or other service counters shown in the dashboard "
              "after the work is done.",
              "low", 0x60, (IGNITION,)),
+    Function("battery-history", "service", "Battery registration history",
+             "Shows when a new battery was last registered, with the mileage of each registration, "
+             "so you can see whether a replacement was registered. Read-only.",
+             "low", modules.DME, (IGNITION,)),
     Function("battery-register", "service", "Register a new battery",
              "Tells the engine computer a new battery is fitted so it charges it correctly. Do this "
              "every time the battery is replaced.",
