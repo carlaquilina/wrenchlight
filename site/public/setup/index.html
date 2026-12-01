@@ -114,21 +114,39 @@ async function checkKey() {
 $("#check").onclick = checkKey;
 $("#key").addEventListener("keydown", e => { if (e.key === "Enter") checkKey(); });
 
-const gatekeeper = `<div class="shot"><div class="t">"Start Wrenchlight" can't be opened because it is from an unidentified developer.</div>
+// Apple silicon or Intel? Chrome can say; otherwise the graphics chip gives it away. Unknown means Apple silicon.
+async function macArch() {
+  try { const v = await navigator.userAgentData?.getHighEntropyValues(["architecture"]); if (v?.architecture) return v.architecture === "x86" ? "x86_64" : "arm64"; } catch (e) {}
+  try { const gl = document.createElement("canvas").getContext("webgl"); const ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
+    const r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ""; if (/Intel|AMD|Radeon|NVIDIA/i.test(r)) return "x86_64"; } catch (e) {}
+  return "arm64";
+}
+const macZip = arch => "/downloads/wrenchlight-mac-0.3-" + arch + ".zip";
+
+const gatekeeper = `<p class="hint">The first time, macOS stops it because Wrenchlight isn't from the App Store:</p>
+  <div class="shot"><div class="t">"Wrenchlight" Not Opened</div><div>Apple could not verify "Wrenchlight" is free of malware…</div>
   <div class="b"><span>Move to Bin</span><span class="hl">Done</span></div></div>
-  <p class="hint">If you see this, click <b>Done</b>, then <b>right-click</b> (or Control-click) <b>Start Wrenchlight</b> and choose <b>Open</b>:</p>
-  <div class="shot"><div class="menu"><div class="hl">Open</div><div>Show Package Contents</div><div>Move to Bin</div></div></div>
-  <p class="hint">Then click <b>Open</b> once more. macOS remembers, so this only happens the first time.</p>`;
+  <ol start="3"><li>Click <b>Done</b>.</li>
+  <li><a href="x-apple.systempreferences:com.apple.preference.security?Security"><b>Open Privacy &amp; Security</b></a> (or System Settings, then Privacy &amp; Security) and scroll to the bottom. Click <b>Open Anyway</b>:</li></ol>
+  <div class="shot"><div>"Wrenchlight" was blocked to protect your Mac.</div><div class="b"><span class="hl">Open Anyway</span></div></div>
+  <ol start="5"><li>Type your Mac password if asked, then click <b>Open Anyway</b> once more.</li></ol>
+  <p class="hint">macOS remembers, so this only happens the first time.</p>`;
 
 function unlock() {
   mark("#s2", "open"); mark("#s3", "locked");
   if (device === "mac") {
-    $("#s2body").innerHTML = `<a class="btn primary" href="/downloads/wrenchlight-mac-0.3.zip">Download for Mac</a>
-      <ol><li>Open the download (it unzips itself into your Downloads folder).</li>
-      <li>In the <b>wrenchlight</b> folder, double-click <b>Start Wrenchlight</b>.</li></ol>${gatekeeper}
-      <p class="hint">If your Mac asks to install "command line developer tools", click <b>Install</b>, wait for it to finish, then double-click <b>Start Wrenchlight</b> again.</p>
+    $("#s2body").innerHTML = `<a class="btn primary" id="macDl" href="${macZip("arm64")}">Download for Mac</a>
+      <p class="hint" id="macOther"></p>
+      <ol><li>Open the download. It unzips into <b>Wrenchlight</b> in your Downloads folder.</li>
+      <li>Double-click <b>Wrenchlight</b>.</li></ol>${gatekeeper}
       <p class="msg" id="m2"><span class="spin"></span>Waiting for Wrenchlight to start on this Mac…</p>
       <p class="hint">If your browser asks to let this site <b>access apps and services on this device</b>, click <b>Allow</b>. That's how this page sees that Wrenchlight is running.</p>`;
+    macArch().then(arch => {
+      const other = arch === "arm64" ? "x86_64" : "arm64";
+      $("#macDl").href = macZip(arch);
+      $("#macDl").textContent = arch === "arm64" ? "Download for Mac (Apple silicon)" : "Download for Mac (Intel)";
+      $("#macOther").innerHTML = `Not sure? Apple menu → About This Mac. If it says <b>${other === "x86_64" ? "Intel" : "Apple M1, M2, M3…"}</b>, <a href="${macZip(other)}">download this one instead</a>.`;
+    });
     watchMac();
   } else if (device === "android") {
     $("#s2title").textContent = "Install the Android app";
@@ -179,7 +197,7 @@ function showOpen(unsure, already) {
   $("#s3body").innerHTML = already
     ? `<a class="btn primary" href="${LOCAL}/">Open Wrenchlight</a><p class="hint">This Mac is already activated. You're all set.</p>`
     : `<a class="btn primary" href="${href}">Open and activate</a>
-       <p class="hint">${unsure ? "Started Wrenchlight? Click this. If the page doesn't open, double-click <b>Start Wrenchlight</b> again first." : "Wrenchlight opens and activates your key by itself. You'll see \"Licence activated\"."}</p>`;
+       <p class="hint">${unsure ? "Started Wrenchlight? Click this. If the page doesn't open, double-click <b>Wrenchlight</b> in Downloads again first." : "Wrenchlight opens and activates your key by itself. You'll see \"Licence activated\"."}</p>`;
 }
 
 if (key) { $("#key").value = key; checkKey(); }
