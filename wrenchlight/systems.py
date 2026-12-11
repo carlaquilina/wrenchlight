@@ -7,9 +7,16 @@ Numbers are decoded as big-endian 16-bit words; force can be negative (signed), 
 """
 from __future__ import annotations
 
+import json
+import os
+import time
+
+from . import livedata
 from .bmwjobs import ReadError
 
-EHC, EMF, FRM = 0x38, 0x2A, 0x72
+EHC, EMF, FRM, DME = 0x38, 0x2A, 0x72, 0x12
+OBD = -1  # pseudo address: a standard OBD Mode 01 request to the engine computer
+BATTERY_TESTS = os.path.expanduser("~/Wrenchlight/battery-tests")
 
 
 def _u16(b: bytes, i: int) -> int | None:
@@ -94,6 +101,10 @@ def _window(d: bytes) -> dict:
     return {}
 
 
+def _raw_only(d: bytes) -> dict:
+    return {}  # kept as raw bytes (saved with every drain test) until a capture shows the layout
+
+
 SLOW = "slow"  # values that rarely change: read only when the screen asks for everything
 
 SYSTEMS: dict[str, list[tuple]] = {
@@ -114,6 +125,19 @@ SYSTEMS: dict[str, list[tuple]] = {
         ("applies", EMF, bytes([0x22, 0x00, 0x19]), _count("applies"), SLOW),
         ("emergency", EMF, bytes([0x22, 0x00, 0x20]), _count("emergency_releases"), SLOW),
     ],
+    # Battery and charging. Voltage and engine speed are standard OBD (PID 42 module voltage,
+    # PID 0C rpm), so they're trustworthy. The engine computer's own battery memory (n62_tue2:
+    # STATUS_MESSWERTE_IBS 22 40 2B, STATUS_MESSWERTE_GEN 22 40 2C, STATUS_UBATT 22 40 00,
+    # STATUS_BATTERIEINTEGRATOR 22 40 01, PM_INFO_1/2 22 40 22/23, BZE 22 40 1A) has no public
+    # byte layout, so it is captured raw and decoded once Carl's car shows what it sends.
+    "battery": [
+        ("volts", OBD, bytes([0x01, 0x42]), None),
+        ("rpm", OBD, bytes([0x01, 0x0C]), None),
+        ("ibs", DME, bytes([0x22, 0x40, 0x2B]), _raw_only),
+        ("alternator", DME, bytes([0x22, 0x40, 0x2C]), _raw_only),
+        ("dme-ubatt", DME, bytes([0x22, 0x40, 0x00]), _raw_only, SLOW),
+        ("dme-soc", DME, bytes([0x22, 0x40, 0x01]), _raw_only, SLOW),
+    ],
     "windows": [
         ("window-status", FRM, bytes([0x30, 0x0A, 0x01]), _window),
     ],
@@ -127,6 +151,19 @@ def live(link, system: str, full: bool = True) -> dict:
     for key, addr, req, dec, *flags in SYSTEMS[system]:
         if SLOW in flags and not full:
             continue
+        if addr == OBD:
+            try:
+                for payload in link.obd(req, 0.8):
+                    dec = livedata.decode_mode01(payload)
+                    if dec:
+                        raw[key] = payload.hex(" ").upper()
+                        values[dec[0].key] = {"value": dec[1], "unit": dec[0].unit}
+                        break
+                else:
+                    errors[key] = "no answer"
+            except (ReadError, OSError) as e:
+                errors[key] = str(e) or "no answer"
+            continue
         try:
             ans = link.kwp(addr, req, 1.5)
             raw[key] = ans.hex(" ").upper()
@@ -135,3 +172,15 @@ def live(link, system: str, full: bool = True) -> dict:
         except (ReadError, OSError) as e:
             errors[key] = str(e) or "no answer"
     return {"system": system, "values": values, "raw": raw, "errors": errors}
+
+
+def save_battery_test(test: dict) -> dict:
+    """Save a drain test (phases, every voltage sample, raw battery-sensor answers)."""
+    if not isinstance(test, dict) or not isinstance(test.get("samples"), list):
+        raise ValueError("Not a drain test")
+    os.makedirs(BATTERY_TESTS, exist_ok=True)
+    name = "drain-test-%s.json" % time.strftime("%Y%m%d-%H%M%S")
+    path = os.path.join(BATTERY_TESTS, name)
+    with open(path, "w") as fh:
+        json.dump(test, fh, indent=1)
+    return {"path": path, "samples": len(test["samples"])}

@@ -372,7 +372,8 @@ class EvidenceTests(unittest.TestCase):
         from wrenchlight import links, systems
         for sysname, jobs in systems.SYSTEMS.items():
             for key, addr, req, dec, *_ in jobs:
-                self.assertTrue(req[0] in (0x21, 0x22) or links.is_report_state(req), key)
+                self.assertTrue(req[0] in (0x21, 0x22) or links.is_report_state(req)
+                                or (addr == systems.OBD and req[0] == 0x01), key)
 
         class Fake:
             def kwp(self, addr, req, timeout=2.0):
@@ -403,6 +404,29 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(r["values"]["s4_state"]["value"], "broken wire or short to battery")
         self.assertEqual(r["values"]["s1_mv"]["value"], 5000)
         self.assertNotIn("applies", systems.live(Fake(), "parking-brake", full=False)["errors"])
+
+    def test_battery_screen_reads_obd_voltage_and_saves_tests(self):
+        from wrenchlight import systems
+
+        class Fake:
+            def obd(self, req, timeout=1.0):
+                return [bytes.fromhex("41 42 30 34")] if req[1] == 0x42 else [bytes.fromhex("41 0C 00 00")]
+
+            def kwp(self, addr, req, timeout=2.0):
+                return bytes([0x62]) + req[1:] + bytes.fromhex("01 02")
+        r = systems.live(Fake(), "battery")
+        self.assertEqual(r["values"]["volts"]["value"], 12.34)
+        self.assertEqual(r["values"]["rpm"]["value"], 0)
+        self.assertIn("ibs", r["raw"])
+        with tempfile.TemporaryDirectory() as d:
+            old, systems.BATTERY_TESTS = systems.BATTERY_TESTS, d
+            try:
+                out = systems.save_battery_test({"samples": [{"t": 1, "v": 12.3}]})
+                self.assertTrue(os.path.exists(out["path"]))
+                with self.assertRaises(ValueError):
+                    systems.save_battery_test({"nope": 1})
+            finally:
+                systems.BATTERY_TESTS = old
 
     def test_system_controls_hand_back_and_stay_confirmed(self):
         from wrenchlight import service

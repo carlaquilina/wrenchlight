@@ -71,6 +71,7 @@
     if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
     if (p === "/api/service") return ok({functions: SERVICE.map(f => Object.assign({}, f, {runnable: f.status === "ready" || f.status === "trial"}))});
     if (p === "/api/readings") return ok({readings: READINGS});
+    if (p === "/api/battery/save") return ok({path: "~/Wrenchlight/battery-tests/drain-test-demo.json", samples: (b.test.samples || []).length});
     if (p === "/api/backup") { const mods = Object.keys(ecus).map(a => ({module: (MODS[a] || ["?"])[0] + " (0x" + (+a).toString(16).toUpperCase().padStart(2, "0") + ")", coding_blocks: 0, readings: 0, complete: true}));
       return ok({path: "~/Wrenchlight/car-backups/car-backup-demo.json", modules: mods.length, found: mods.length, complete: true, problem: "", reconnects: 0, missing: [], coding_blocks: 0, summary: mods}); }
     if (p === "/api/reports") return ok({reports: reports.map(summary)});
@@ -166,6 +167,10 @@
         s1_state: val(ph >= 3 && ph < 5 ? "closed" : "open", ""), s2_state: val("short to ground", ""), s3_state: val(ph >= 11 && ph < 12.5 ? "closed" : "open", ""), s4_state: val("broken wire or short to battery", ""),
         kl30e: val(12460, "mV"), kl30p: val(12450, "mV"), kl15: val(12380, "mV")},
         raw: {force: "62 00 16 " + hex(f)}, errors: {}};
+    }
+    if (sys === "battery") {
+      const mins = (Date.now() - demoCar.t0) / 60000, v = Math.round((12.32 - mins * 0.012 + (Math.random() - .5) * 0.01) * 1000) / 1000;
+      return {system: sys, values: {volts: val(v, "V"), rpm: val(0, "rpm")}, raw: {volts: "41 42 " + hex(Math.round(v * 1000)), ibs: "62 40 2B 4F 0C 1E FF 3A", alternator: "62 40 2C 00 00 8C 00"}, errors: {}};
     }
     if (sys === "windows") return {system: sys, values: {}, raw: {"window-status": "70 0A 01 00 37 00 04 08 01 08 09 23 FB 11 F9 00 00 00 00 04 3B 04 3B"}, errors: {}};
     return {system: sys, values: {}, raw: {}, errors: {}};

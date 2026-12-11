@@ -247,6 +247,10 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.add_log("info", "Whole-car backup saved: %s (%d modules, %d coding blocks)"
                               % (r["path"], r["modules"], r["coding_blocks"]))
                 return self._json(r)
+            if u.path == "/api/battery/save":
+                r = systems.save_battery_test(b.get("test"))
+                STATE.add_log("info", "Battery drain test saved: %s (%d samples)" % (r["path"], r["samples"]))
+                return self._json(r)
             if u.path == "/api/readings/read":
                 diag = self._need_diag()
                 r = bmwjobs.run_read(diag.link, str(b.get("key", "")))
@@ -289,6 +293,7 @@ class RemoteHandler(Handler):
         changes_car = self.command == "POST" and (path.startswith("/api/service/") or path == "/api/clear"
                                                    or path.startswith("/api/readings/")
                                                    or path == "/api/backup")
+        changes_car = changes_car or path == "/api/battery/save"
         # Viewers can read saved reports but not delete them or change the notes on this device.
         changes_files = self.command == "POST" and path in ("/api/reports/delete", "/api/notes")
         return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car or changes_files
