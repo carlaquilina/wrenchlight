@@ -77,7 +77,9 @@ FRM = 0x72
 WINDOW_STATUS = bytes([0x30, 0x0A, 0x01])
 
 
-def _window(direction: int, tenths: int = 10) -> bytes:
+def _window(direction: int, tenths: int = 10, passenger: bool = False) -> bytes:
+    if passenger:  # RICHTUNG_FH_BFT, ANSTEUER_ZEIT_BFT are the job's 3rd and 4th arguments
+        return bytes([0x30, 0x0A, 0x07, 0x00, 0x00, direction, tenths, 0x00])
     return bytes([0x30, 0x0A, 0x07, direction, tenths, 0x00, 0x00, 0x00])
 
 FUNCTIONS: list[Function] = [
@@ -158,6 +160,18 @@ FUNCTIONS: list[Function] = [
              "reads the window status.",
              "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
              (Step(FRM, _window(0x03), 3.0, "Driver's window up for 1 s"),), "ready",
+             backup_reads=(WINDOW_STATUS,)),
+    Function("window-passenger-open", "component", "Passenger's window: open for 1 second",
+             "Moves the front passenger's window down for one second, with anti-trap protection on, "
+             "then reads the window status. Same BMW job as the driver's window.",
+             "low", FRM, (IGNITION, "All doors closed", "Nobody's hands or anything else are near the passenger's window"),
+             (Step(FRM, _window(0x01, passenger=True), 3.0, "Passenger's window down for 1 s"),), "trial",
+             backup_reads=(WINDOW_STATUS,)),
+    Function("window-passenger-close", "component", "Passenger's window: close for 1 second",
+             "Moves the front passenger's window up for one second, with anti-trap protection on, "
+             "then reads the window status.",
+             "low", FRM, (IGNITION, "All doors closed", "Nobody's hands or anything else are near the passenger's window"),
+             (Step(FRM, _window(0x03, passenger=True), 3.0, "Passenger's window up for 1 s"),), "trial",
              backup_reads=(WINDOW_STATUS,)),
     # Air suspension (ehc_70, 0x38), Carl's first pick after the window. STEUERN_DIGITALSIGNALE
     # ($30 <LID> $07 ShortTermAdjustment, args DIGITALWERT, ADJUSTMENT_TIME) on CTRL_BY_LOCAL_ID

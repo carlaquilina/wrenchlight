@@ -212,6 +212,8 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(f.steps[0].request, bytes.fromhex("30 0A 07 01 0A 00 00 00"))
         self.assertEqual(self.service.BY_KEY["window-driver-close"].steps[0].request,
                          bytes.fromhex("30 0A 07 03 0A 00 00 00"))
+        self.assertEqual(self.service.BY_KEY["window-passenger-open"].steps[0].request,
+                         bytes.fromhex("30 0A 07 00 00 01 0A 00"))
         old = self.service.TRIAL_APPROVED
         try:
             self.service.TRIAL_APPROVED = frozenset()
