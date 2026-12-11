@@ -240,6 +240,10 @@ html.native .tile { background: color-mix(in srgb, var(--panel) 82%, transparent
 .mini b { font: 700 20px var(--mono); font-variant-numeric: tabular-nums; }
 .mini small { font-size: 12px; color: var(--muted); margin-left: 3px; }
 .mini em { display: block; font-style: normal; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.swcard { margin-bottom: 14px; }
+.swrow { display: grid; grid-template-columns: 110px 90px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.swrow:first-child { border-top: 0; }
+.swrow.frow { grid-template-columns: 70px 1fr auto; }
 .subh { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; }
 .howto { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
 .ctrlgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -451,7 +455,7 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
       </div>
 
       <div data-panel="parking-brake" hidden>
-        <div class="explain">The parking brake module (EMF) measures the <b>cable force in newtons (N)</b>, not torque in Nm. Around zero the sensor can read a little below zero, so negative numbers are normal there. BMW's module has no "apply" or "release" command for testers: use the switch in the car while this screen runs, and watch the force rise and fall.</div>
+        <div class="explain">The parking brake module (EMF) measures the <b>cable force in newtons (N)</b>, not torque in Nm. Around zero the sensor can read a little below zero, so negative numbers are normal there. BMW's module has no command that applies the brake or drives it to a chosen force; only the switch (or DSC) can apply it. From here you can release it fully, and check the switch itself below.</div>
         <div class="meters">
           <div class="meter big" data-m="force"><div class="mh">Force now</div><div class="mv"><b>–</b><small>N</small></div><div class="track"><span class="zero"></span><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
         </div>
@@ -469,10 +473,15 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
           <div class="mini" data-m="applies"><span>Times applied</span><b>–</b></div>
           <div class="mini" data-m="emergency_releases"><span>Emergency releases</span><b>–</b></div>
         </div>
+        <div class="ctrl swcard"><h3>Switch check</h3>
+          <p>The switch has four contacts (S1 to S4). Work the switch up and down and watch them change. "Short" or "broken wire" points at the switch or its wiring, not the module. Contact states use BMW's table and haven't been checked on your car yet.</p>
+          <div id="swRows"></div><p class="hint" id="swSupply" style="margin:8px 0 0"></p></div>
+        <div class="ctrl swcard"><h3>Faults in the parking brake module</h3>
+          <div class="row" style="margin-bottom:8px"><button class="btn" id="emfFaults">Read faults</button></div><div id="emfFaultList"></div></div>
         <div class="howto"><b>To test it:</b> foot on the brake, press the switch to release and pull it to apply. Watch "Force now" and the motor current. A healthy apply climbs quickly and both sides hold; a weak motor or sticking cable climbs slowly, stalls early or the current spikes.</div>
         <div class="ctrlgrid">
-          <div class="ctrl"><h3>Working on the brake</h3><p>Assembly mode drives the brake fully off and keeps it there while you change shoes, cables or the actuator.</p>
-            <div class="row"><button class="btn" data-run="emf-assembly-on">Release fully for work</button><button class="btn" data-run="emf-assembly-off">Finish work</button></div></div>
+          <div class="ctrl"><h3>Release from the software</h3><p>Drives the brake fully off (BMW's assembly position) and holds it there until you press "Back to normal". Use it to free a stuck brake or to work on shoes, cables or the actuator.</p>
+            <div class="row"><button class="btn" data-run="emf-assembly-on">Release fully</button><button class="btn" data-run="emf-assembly-off">Back to normal</button></div></div>
         </div>
       </div>
 
@@ -796,6 +805,7 @@ const SYSTEMS = [
   {key: "readings", title: "Module readings", blurb: "Battery history, transfer case, VANOS, key battery and more. Read-only."},
   {key: "more", title: "Service, adaptations and coding", blurb: "Clear faults now. Resets, adaptations and coding as they're proven."},
 ];
+let sysN = 0, sysCache = {};
 let svcList = [], svcCurrent = null, sysOpen = (() => { try { return sessionStorage.getItem("sys"); } catch (e) { return null; } })(), sysTimer = null, sysPaused = false, sysBusy = false, sysStats = {}, sysLast = null;
 const fmt = (v, d = 0) => v == null || Number.isNaN(v) ? "–" : (typeof v === "number" ? v.toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d}) : String(v));
 async function loadService() {
@@ -840,7 +850,7 @@ function openSystem(key) {
   $("#sysFoot").hidden = !s.live || key === "windows"; $("#sysRaw").hidden = true; $("#sysRawBtn").textContent = "Show raw bytes";
   const later = svcList.filter(f => f.system === key && !(f.runnable ?? f.status === "ready"));
   $("#sysPlanned").innerHTML = later.length ? `<h3 class="subh">Coming later for this system</h3>` + later.map(svcRow).join("") : "";
-  stopSys(); sysPaused = false; $("#sysPause").textContent = "Pause live";
+  stopSys(); sysPaused = false; sysN = 0; $("#sysPause").textContent = "Pause live";
   if (s.live) sysTick();
 }
 function closeSystem() { stopSys(); sysOpen = null; try { sessionStorage.removeItem("sys"); } catch (e) {}
@@ -855,7 +865,11 @@ async function sysTick() {
   const key = sysOpen; if (!key || sysPaused) return;
   const pill = $("#sysLivePill");
   try {
-    const r = await api("/api/system-live?system=" + encodeURIComponent(key));
+    const full = sysN++ % 5 === 0 ? 1 : 0;  // slow values (counters, supply) every 5th read
+    const r = await api("/api/system-live?system=" + encodeURIComponent(key) + "&full=" + full);
+    const c = (sysCache[key] = sysCache[key] || {values: {}, raw: {}});
+    Object.assign(c.values, r.values); Object.assign(c.raw, r.raw);
+    r.values = Object.assign({}, c.values); r.raw = Object.assign({}, c.raw);
     if (key !== sysOpen || sysPaused) return;
     pill.hidden = false;
     sysLast = r; paintSys(r);
@@ -892,11 +906,28 @@ function paintSys(r) {
     const em = m.querySelector("em"); const st = (sysStats[sys] || {})[name];
     if (em && st) em.textContent = `max ${fmt(st.max, 1)}`;
   });
+  if (sys === "parking-brake") {
+    $("#swRows").innerHTML = [1, 2, 3, 4].map(i => { const st = vals["s" + i + "_state"], mv = vals["s" + i + "_mv"];
+      const cls = st == null ? "" : /short|broken/.test(st) ? "bad" : "ok";
+      return `<div class="swrow"><b>Contact S${i}</b><span class="mono">${fmt(mv)} mV</span><span class="${cls}">${esc(st ?? "–")}</span></div>`; }).join("");
+    $("#swSupply").textContent = ["kl30e", "kl30p", "kl15"].map((k, i) => `${["Battery feed 1", "Battery feed 2", "Ignition"][i]} ${vals[k] == null ? "–" : fmt(vals[k] / 1000, 1)} V`).join(" · ");
+  }
   if (sys === "windows") $("#winRaw").textContent = r.raw["window-status"] || Object.values(r.errors)[0] || "–";
   $("#sysRaw").textContent = Object.entries(r.raw).map(([k, b]) => `${k}: ${b}`).join("\n") +
     (Object.keys(r.errors).length ? "\n" + Object.entries(r.errors).map(([k, e]) => `${k}: ${e}`).join("\n") : "");
   if (!$("#svcLive").hidden && svcCurrent && svcCurrent.system === sys) $("#svcLive").textContent = liveLine(sys, vals);
 }
+const EMF_FAULTS = {"600C": "Switch signal implausible", "6019": "Switch: apply contact fault", "6020": "Switch: release contact fault",
+  "6011": "Motor circuit fault", "6012": "Force sensor fault", "6031": "Brake moved by hand (emergency release)", "6032": "Force not reached",
+  "6034": "Motor took too long (sticking or weak)", "6044": "Power supply (terminal 30) fault", "6023": "Power supply fault",
+  "601E": "No apply/release request from DSC on the bus", "6040": "DSC reports a fault", "6022": "Wheel speed signal fault"};
+$("#emfFaults").onclick = async () => {
+  const el = $("#emfFaultList"); el.innerHTML = `<div class="empty">Reading…</div>`;
+  try { const fs = (await api("/api/faults?addr=2A")).faults;
+    el.innerHTML = fs.length ? fs.map(f => `<div class="swrow frow"><b class="code">${esc(f.code)}</b><span>${esc(EMF_FAULTS[f.code] || f.description || "No description yet")}</span><span class="hint">${esc((f.flags || []).join(", "))}</span></div>`).join("")
+      + `<p class="hint">To clear them, use the Fault codes tab.</p>` : `<p class="ok">No faults stored.</p>`;
+  } catch (e) { el.innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+};
 function liveLine(sys, vals) {
   if (sys === "air-suspension") return `Live: left ${fmt(vals.left)} mm · right ${fmt(vals.right)} mm`;
   if (sys === "parking-brake") return `Live: force ${fmt(vals.force)} N · motor ${fmt(vals.motor_current, 1)} A · switch ${vals.button ?? "–"}`;

@@ -67,13 +67,36 @@ def _signed(name):
     return lambda d: {name: (_s16(d, 0), "N")}
 
 
+# emf_70 STATUS_AD_S1_BIS_S4 ($30 22 01): S1..S4 (slave) and S2 (master) in mV, then the same raw.
+# Tables S1..S4 give each contact two bits in the digital byte ($30 18 01 STATUS_DIGITALEINGAENGE_BUTTON).
+_CONTACT = {0: "open", 1: "closed", 2: "short to ground", 3: "broken wire or short to battery"}
+_CONTACT_S1 = {0: "open", 1: "closed", 2: "short to ground or broken wire", 3: "short to battery"}
+
+
+def _contacts(d: bytes) -> dict:
+    return {"s%d_mv" % (i + 1): (_u16(d, 2 * i), "mV") for i in range(4)} | {"s2_master_mv": (_u16(d, 8), "mV")}
+
+
+def _digital(d: bytes) -> dict:
+    if not d:
+        return {}
+    v = d[0]
+    return {"s%d_state" % (i + 1): ((_CONTACT_S1 if i == 0 else _CONTACT)[(v >> (2 * i)) & 3], "") for i in range(4)}
+
+
+def _supply(d: bytes) -> dict:
+    return {"kl30e": (_u16(d, 0), "mV"), "kl30p": (_u16(d, 2), "mV"), "kl15": (_u16(d, 4), "mV")}
+
+
 def _window(d: bytes) -> dict:
     # STATUS_FENSTERHEBER: first bytes are bit flags; Carl's captures 2026-12-11 after "open"
     # read 01 0E..., after "close" 00 37.... Layout not decoded yet; raw shown.
     return {}
 
 
-SYSTEMS: dict[str, list[tuple[str, int, bytes, object]]] = {
+SLOW = "slow"  # values that rarely change: read only when the screen asks for everything
+
+SYSTEMS: dict[str, list[tuple]] = {
     "air-suspension": [
         ("heights", EHC, bytes([0x21, 0xC0]), _heights),
     ],
@@ -82,11 +105,14 @@ SYSTEMS: dict[str, list[tuple[str, int, bytes, object]]] = {
         ("force-sensor", EMF, bytes([0x30, 0x19, 0x01]), _force_sensor),
         ("motor", EMF, bytes([0x30, 0x31, 0x01]), _motor),
         ("button", EMF, bytes([0x30, 0x30, 0x01]), _button),
-        ("reached", EMF, bytes([0x22, 0x00, 0x01]), _signed("reached")),
-        ("last-apply", EMF, bytes([0x22, 0x00, 0x15]), _signed("last_apply")),
-        ("last-release", EMF, bytes([0x22, 0x00, 0x14]), _signed("last_release")),
-        ("applies", EMF, bytes([0x22, 0x00, 0x19]), _count("applies")),
-        ("emergency", EMF, bytes([0x22, 0x00, 0x20]), _count("emergency_releases")),
+        ("switch-contacts", EMF, bytes([0x30, 0x22, 0x01]), _contacts),
+        ("switch-digital", EMF, bytes([0x30, 0x18, 0x01]), _digital),
+        ("supply", EMF, bytes([0x30, 0x21, 0x01]), _supply, SLOW),
+        ("reached", EMF, bytes([0x22, 0x00, 0x01]), _signed("reached"), SLOW),
+        ("last-apply", EMF, bytes([0x22, 0x00, 0x15]), _signed("last_apply"), SLOW),
+        ("last-release", EMF, bytes([0x22, 0x00, 0x14]), _signed("last_release"), SLOW),
+        ("applies", EMF, bytes([0x22, 0x00, 0x19]), _count("applies"), SLOW),
+        ("emergency", EMF, bytes([0x22, 0x00, 0x20]), _count("emergency_releases"), SLOW),
     ],
     "windows": [
         ("window-status", FRM, bytes([0x30, 0x0A, 0x01]), _window),
@@ -94,11 +120,13 @@ SYSTEMS: dict[str, list[tuple[str, int, bytes, object]]] = {
 }
 
 
-def live(link, system: str) -> dict:
+def live(link, system: str, full: bool = True) -> dict:
     if system not in SYSTEMS:
         raise ValueError("Unknown system %r" % system)
     values, raw, errors = {}, {}, {}
-    for key, addr, req, dec in SYSTEMS[system]:
+    for key, addr, req, dec, *flags in SYSTEMS[system]:
+        if SLOW in flags and not full:
+            continue
         try:
             ans = link.kwp(addr, req, 1.5)
             raw[key] = ans.hex(" ").upper()

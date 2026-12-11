@@ -96,6 +96,7 @@
     }
     if (p === "/api/faults") {
       await wait(250);
+      if (u.searchParams.get("addr") === "2A") return ok({faults: [{code: "6019", status: "60", kind: "bmw", description: "", flags: ["Present now"]}, {code: "600C", status: "20", kind: "bmw", description: "", flags: ["Stored"]}]});
       const r = kwp(parseInt(u.searchParams.get("addr"), 16), [0x18, 0x02, 0xFF, 0xFF]);
       if (!r) return err(504, "no answer from 0x" + u.searchParams.get("addr"));
       const out = [];
@@ -160,7 +161,10 @@
       const ph = ((Date.now() - demoCar.t0) / 1000) % 16, f = ph < 3 ? -40 + j() * 8 : ph < 5 ? Math.round((ph - 3) / 2 * 2600) : ph < 11 ? 2600 + j() * 6 : ph < 12.5 ? Math.round(2600 * (12.5 - ph) / 1.5) : -40 + j() * 8;
       const moving = (ph >= 3 && ph < 5) || (ph >= 11 && ph < 12.5);
       return {system: sys, values: {force: val(f, "N"), sensor_mv: val(1200 + Math.round(f / 3), "mV"), sensor_force: val(f, "N"), motor_current: val(moving ? 6.8 + j() / 3 : 0, "A"),
-        button: val(ph >= 3 && ph < 5 ? "pulled" : ph >= 11 && ph < 12.5 ? "pressed" : "neutral", ""), reached: val(2612, "N"), last_apply: val(2598, "N"), last_release: val(-35, "N"), applies: val(18342, ""), emergency_releases: val(0, "")},
+        button: val(ph >= 3 && ph < 5 ? "pulled" : ph >= 11 && ph < 12.5 ? "pressed" : "neutral", ""), reached: val(2612, "N"), last_apply: val(2598, "N"), last_release: val(-35, "N"), applies: val(18342, ""), emergency_releases: val(0, ""),
+        s1_mv: val(ph >= 3 && ph < 5 ? 4980 : 12, "mV"), s2_mv: val(0, "mV"), s3_mv: val(ph >= 11 && ph < 12.5 ? 4975 : 8, "mV"), s4_mv: val(5010, "mV"), s2_master_mv: val(0, "mV"),
+        s1_state: val(ph >= 3 && ph < 5 ? "closed" : "open", ""), s2_state: val("short to ground", ""), s3_state: val(ph >= 11 && ph < 12.5 ? "closed" : "open", ""), s4_state: val("broken wire or short to battery", ""),
+        kl30e: val(12460, "mV"), kl30p: val(12450, "mV"), kl15: val(12380, "mV")},
         raw: {force: "62 00 16 " + hex(f)}, errors: {}};
     }
     if (sys === "windows") return {system: sys, values: {}, raw: {"window-status": "70 0A 01 00 37 00 04 08 01 08 09 23 FB 11 F9 00 00 00 00 04 3B 04 3B"}, errors: {}};

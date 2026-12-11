@@ -171,7 +171,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"values": self._need_diag().live(keys.split(",") if keys else None,
                                                                    q.get("all", ["0"])[0] == "1")})
             if u.path == "/api/system-live":
-                return self._json(systems.live(self._need_diag().link, q.get("system", [""])[0]))
+                return self._json(systems.live(self._need_diag().link, q.get("system", [""])[0],
+                                                q.get("full", ["1"])[0] != "0"))
             if u.path == "/api/misfires":
                 return self._json(self._need_diag().misfires())
             if u.path == "/api/service":

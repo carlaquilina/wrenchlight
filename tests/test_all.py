@@ -371,7 +371,7 @@ class EvidenceTests(unittest.TestCase):
     def test_system_screens_read_only_and_decode(self):
         from wrenchlight import links, systems
         for sysname, jobs in systems.SYSTEMS.items():
-            for key, addr, req, dec in jobs:
+            for key, addr, req, dec, *_ in jobs:
                 self.assertTrue(req[0] in (0x21, 0x22) or links.is_report_state(req), key)
 
         class Fake:
@@ -384,6 +384,10 @@ class EvidenceTests(unittest.TestCase):
                     return bytes.fromhex("70 31 01 00 44")
                 if req == bytes([0x30, 0x30, 0x01]):
                     return bytes.fromhex("70 30 01 01")
+                if req == bytes([0x30, 0x18, 0x01]):
+                    return bytes.fromhex("70 18 01 C9")  # S1 closed, S2 short to GND, S3 open, S4 broken
+                if req == bytes([0x30, 0x22, 0x01]):
+                    return bytes.fromhex("70 22 01 13 88 00 00 09 C4 12 C0 13 88")
                 return bytes([0x7F, req[0], 0x12])
         r = systems.live(Fake(), "air-suspension")
         self.assertEqual(r["values"]["left"]["value"], 512)
@@ -394,6 +398,11 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(r["values"]["motor_current"]["value"], 6.8)
         self.assertEqual(r["values"]["button"]["value"], "pulled")
         self.assertIn("applies", r["errors"])
+        self.assertEqual(r["values"]["s1_state"]["value"], "closed")
+        self.assertEqual(r["values"]["s2_state"]["value"], "short to ground")
+        self.assertEqual(r["values"]["s4_state"]["value"], "broken wire or short to battery")
+        self.assertEqual(r["values"]["s1_mv"]["value"], 5000)
+        self.assertNotIn("applies", systems.live(Fake(), "parking-brake", full=False)["errors"])
 
     def test_system_controls_hand_back_and_stay_confirmed(self):
         from wrenchlight import service
