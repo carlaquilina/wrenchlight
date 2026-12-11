@@ -11,6 +11,10 @@ Safety rules, in order:
   ready     - commands are standard and proven; runs after the check.
   unproven  - commands come from public sources but aren't proven on an E70. Never runs:
               Carl's rule (2026-12-01) is that nothing unproven is ever sent to a car.
+  trial     - bytes taken from BMW's own job notes (SGBD job text and argument tables), not yet
+              seen on a real E70. Runs only if Carl has approved that function as a trial
+              (TRIAL_APPROVED), after the check and the on-screen confirmation, and the exchange is
+              saved so it becomes evidence. Once it works on his car it becomes "ready".
   planned   - listed so people can see what's coming; can't run yet.
 """
 from __future__ import annotations
@@ -57,6 +61,22 @@ class Function:
 IGNITION = "Ignition on, engine off"
 CHARGER = "A battery charger is connected (the battery must not drop below 12.5 V)"
 PARKED = "The car is parked, in P, with the handbrake on"
+CLEAR_WINDOW = "Nobody's hands or anything else are near the driver's window"
+
+# Trial functions Carl has approved to send (see `status` above). Empty until he says yes.
+TRIAL_APPROVED: frozenset[str] = frozenset()
+
+# FRM (frm_70) STEUERN_FENSTERHEBER: "$30 InputOutputControlByLocalIdentifier $07 ShortTermAdjustment
+# $0A", arguments in order RICHTUNG_FH_FAT, ANSTEUER_ZEIT_FAT (x100 ms), RICHTUNG_FH_BFT,
+# ANSTEUER_ZEIT_BFT, IM_PANIK_MODUS; table FH_RICHTUNG: 00 neutral, 01 open, 03 close.
+# KWP2000 puts the local identifier before the control parameter: 30 0A 07 ...
+# STATUS_FENSTERHEBER is the matching ReportCurrentState read: 30 0A 01.
+FRM = 0x72
+WINDOW_STATUS = bytes([0x30, 0x0A, 0x01])
+
+
+def _window(direction: int, tenths: int = 10) -> bytes:
+    return bytes([0x30, 0x0A, 0x07, direction, tenths, 0x00, 0x00, 0x00])
 
 FUNCTIONS: list[Function] = [
     # --- service -------------------------------------------------------
@@ -123,6 +143,20 @@ FUNCTIONS: list[Function] = [
              "Teaches the windows their end positions again so one-touch and anti-trap work, after "
              "a battery disconnect or a regulator change.",
              "low", 0x00, (IGNITION, "All doors closed")),
+    # --- component tests ----------------------------------------------
+    # Carl (2026-12-11): start with simple commands like the driver's window to prove the write path.
+    Function("window-driver-open", "component", "Driver's window: open for 1 second",
+             "Moves the driver's window down for one second, with anti-trap protection on, then "
+             "reads the window status. The first test of a command taken from BMW's own notes.",
+             "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
+             (Step(FRM, _window(0x01), 3.0, "Driver's window down for 1 s"),), "trial",
+             backup_reads=(WINDOW_STATUS,)),
+    Function("window-driver-close", "component", "Driver's window: close for 1 second",
+             "Moves the driver's window up for one second, with anti-trap protection on, then "
+             "reads the window status.",
+             "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
+             (Step(FRM, _window(0x03), 3.0, "Driver's window up for 1 s"),), "trial",
+             backup_reads=(WINDOW_STATUS,)),
     # --- coding --------------------------------------------------------
     Function("coding-backup", "coding", "Back up module coding",
              "Reads and saves the coding of every module, so any later change can be put back. "
@@ -146,6 +180,12 @@ class ServiceError(RuntimeError):
     pass
 
 
+def _save_json(path: str, data: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        json.dump(data, fh, indent=2)
+
+
 @dataclass
 class Runner:
     """Belongs to one connection; a new connection starts with nothing checked."""
@@ -163,6 +203,7 @@ class Runner:
         for f in FUNCTIONS:
             d = f.to_dict()
             d["checked"] = f.key in self.checked
+            d["runnable"] = f.status == "ready" or (f.status == "trial" and f.key in TRIAL_APPROVED)
             out.append(d)
         return out
 
@@ -183,13 +224,15 @@ class Runner:
                                                else modules.label(f.module))}
         self.checked[key] = found
         self._log("Check for %s passed: %s" % (key, ", ".join(m["short"] + " " + m["address"] for m in found)))
-        return {"ok": True, "modules": found, "runnable": f.status != "planned",
-                "message": "Ready." if f.status != "planned" else
+        runnable = f.status == "ready" or (f.status == "trial" and key in TRIAL_APPROVED)
+        return {"ok": True, "modules": found, "runnable": runnable,
+                "message": "Ready." if runnable else
                 "The car answered, but this function isn't available yet."}
 
     def run(self, key: str, confirm: str) -> dict:
         f = self._get(key)
-        if f.status != "ready" or not f.steps:  # only proven commands are ever sent
+        allowed = f.status == "ready" or (f.status == "trial" and key in TRIAL_APPROVED)
+        if not allowed or not f.steps:  # only proven or Carl-approved trial commands are sent
             raise ServiceError("%s isn't available yet." % f.title)
         if key not in self.checked:
             raise ServiceError("Run the check first.")
@@ -199,40 +242,54 @@ class Runner:
         backup = self._backup(f, found)
         self._log("User confirmed %s; backup saved to %s" % (key, backup))
         results = []
+        stop = False
         for step in f.steps:
+            if stop:
+                break
             targets = [int(m["address"], 16) for m in found] if step.module == ALL_MODULES else [step.module]
             permit = frozenset({step.request[0]})
             for addr in targets:
                 r = {"module": modules.label(addr), "what": step.what}
                 try:
-                    _check(self.diag.link.kwp(addr, step.request, step.timeout, permit=permit),
-                           step.request[0])
+                    ans = self.diag.link.kwp(addr, step.request, step.timeout, permit=permit)
+                    r["answer"] = ans.hex(" ").upper()
+                    _check(ans, step.request[0])
                     r["ok"] = True
                 except (DiagError, TimeoutError) as e:
                     r["ok"], r["error"] = False, str(e) or "no answer"
                     if step.module != ALL_MODULES:
-                        results.append(r)
-                        return {"ok": False, "results": results, "backup": backup}
+                        stop = True
                 results.append(r)
         self.checked.pop(key, None)  # a second run needs a fresh check
-        return {"ok": all(r["ok"] for r in results), "results": results, "backup": backup}
+        out = {"ok": all(r["ok"] for r in results), "results": results, "backup": backup}
+        if f.status == "trial":  # keep the evidence: what was sent, what came back, status after
+            time.sleep(1.2)
+            out["after"] = self._reads(f, found)
+            _save_json(os.path.join(self.backup_dir, "%s-%s-trial.json" % (time.strftime("%Y%m%d-%H%M%S"), key)),
+                       {"function": key, "steps": [s.request.hex(" ").upper() for s in f.steps], **out})
+        return out
 
     def _backup(self, f: Function, found: list[dict]) -> str:
         os.makedirs(self.backup_dir, exist_ok=True)
-        data = {"function": f.key, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "modules": found, "reads": []}
+        data = {"function": f.key, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "modules": found,
+                "reads": self._reads(f, found)}
+        path = os.path.join(self.backup_dir, "%s-%s.json" % (time.strftime("%Y%m%d-%H%M%S"), f.key))
+        _save_json(path, data)
+        return path
+
+    def _reads(self, f: Function, found: list[dict]) -> list[dict]:
+        out = []
         for m in found:
             addr = int(m["address"], 16)
             for req in f.backup_reads:
+                # $30 <id> 01 is ReportCurrentState: it only reports, so it may pass for a backup read.
+                permit = frozenset({0x30}) if len(req) == 3 and req[0] == 0x30 and req[2] == 0x01 else None
                 try:
-                    data["reads"].append({"module": m["address"], "request": req.hex(" ").upper(),
-                                          "answer": self.diag.link.kwp(addr, req, 2.0).hex(" ").upper()})
+                    out.append({"module": m["address"], "request": req.hex(" ").upper(),
+                                "answer": self.diag.link.kwp(addr, req, 2.0, permit=permit).hex(" ").upper()})
                 except Exception as e:  # noqa: BLE001 - a failed read is recorded, not fatal
-                    data["reads"].append({"module": m["address"], "request": req.hex(" ").upper(),
-                                          "error": str(e)})
-        path = os.path.join(self.backup_dir, "%s-%s.json" % (time.strftime("%Y%m%d-%H%M%S"), f.key))
-        with open(path, "w") as fh:
-            json.dump(data, fh, indent=2)
-        return path
+                    out.append({"module": m["address"], "request": req.hex(" ").upper(), "error": str(e)})
+        return out
 
     def _get(self, key: str) -> Function:
         if key not in BY_KEY:

@@ -643,7 +643,8 @@ async function loadService() {
       <b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span>
       
       <p>${esc(f.summary)}</p></div>
-      <button class="btn" data-svc="${f.key}" ${f.status !== "ready" ? "disabled" : ""}>${f.status !== "ready" ? "Coming soon" : "Start…"}</button></div>`).join("") + `</div>`).join("");
+      ${f.status === "trial" ? `<p class="hint">First test: the command comes from BMW's own notes and hasn't been seen on an E70 yet. ${f.runnable ? "You approved this test." : "Locked until you approve it."}</p>` : ""}</div>
+      <button class="btn" data-svc="${f.key}" ${(f.runnable ?? f.status === "ready") ? "" : "disabled"}>${(f.runnable ?? f.status === "ready") ? (f.status === "trial" ? "Test…" : "Start…") : "Coming soon"}</button></div>`).join("") + `</div>`).join("");
   document.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => openService(b.dataset.svc));
   loadReadings();
 }
@@ -688,7 +689,8 @@ $("#svcGo").onclick = async () => {
   try {
     const r = await api("/api/service/run", {key: f.key, confirm: f.key});
     $("#svcResult").innerHTML = `<p class="${r.ok ? "ok" : "bad"}">${r.ok ? "Done." : "Not everything worked."}</p>` +
-      r.results.map(x => `<div>${x.ok ? "✓" : "✕"} ${esc(x.module)}${x.error ? ": " + esc(x.error) : ""}</div>`).join("") +
+      r.results.map(x => `<div>${x.ok ? "✓" : "✕"} ${esc(x.module)}${x.error ? ": " + esc(x.error) : ""}${x.answer ? ` <span class="mono hint">${esc(x.answer)}</span>` : ""}</div>`).join("") +
+      (r.after || []).map(a => `<div class="hint">After: <span class="mono">${esc(a.request)} → ${esc(a.answer || a.error)}</span></div>`).join("") +
       `<p class="hint">Backup saved: ${esc(r.backup)}</p>`;
   } catch (e) { $("#svcResult").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
   $("#svcGo").hidden = true; $("#svcCancel").textContent = "Close";

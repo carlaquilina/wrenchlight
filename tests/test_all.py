@@ -204,6 +204,29 @@ class ServiceTests(unittest.TestCase):
         finally:
             del self.service.BY_KEY["t"]
 
+    def test_trial_window_needs_approval(self):
+        f = self.service.BY_KEY["window-driver-open"]
+        self.assertEqual(f.status, "trial")
+        self.assertEqual(f.steps[0].request, bytes.fromhex("30 0A 07 01 0A 00 00 00"))
+        self.assertEqual(self.service.BY_KEY["window-driver-close"].steps[0].request,
+                         bytes.fromhex("30 0A 07 03 0A 00 00 00"))
+        self.assertFalse(self.runner.check("window-driver-open")["runnable"])
+        with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+            self.runner.run("window-driver-open", "window-driver-open")
+        old = self.service.TRIAL_APPROVED
+        self.service.TRIAL_APPROVED = frozenset({"window-driver-open"})
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                self.runner.backup_dir = d
+                self.assertTrue(self.runner.check("window-driver-open")["runnable"])
+                r = self.runner.run("window-driver-open", "window-driver-open")
+                # The simulator doesn't know $30, so it refuses; what matters is the exchange is kept.
+                self.assertIn("answer", r["results"][0])
+                self.assertEqual(r["after"][0]["request"], "30 0A 01")
+                self.assertTrue(any(n.endswith("-trial.json") for n in os.listdir(d)))
+        finally:
+            self.service.TRIAL_APPROVED = old
+
     def test_planned_functions_refuse(self):
         self.runner.check("cbs-reset-oil")
         with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
