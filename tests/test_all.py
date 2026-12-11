@@ -205,8 +205,10 @@ class ServiceTests(unittest.TestCase):
             del self.service.BY_KEY["t"]
 
     def test_trial_window_needs_approval(self):
-        f = self.service.BY_KEY["window-driver-open"]
-        self.assertEqual(f.status, "trial")
+        import dataclasses
+        self.assertEqual(self.service.BY_KEY["window-driver-open"].status, "ready")
+        f = dataclasses.replace(self.service.BY_KEY["window-driver-open"], status="trial")
+        self.service.BY_KEY["window-driver-open"] = f
         self.assertEqual(f.steps[0].request, bytes.fromhex("30 0A 07 01 0A 00 00 00"))
         self.assertEqual(self.service.BY_KEY["window-driver-close"].steps[0].request,
                          bytes.fromhex("30 0A 07 03 0A 00 00 00"))
@@ -227,6 +229,7 @@ class ServiceTests(unittest.TestCase):
                 self.assertTrue(any(n.endswith("-trial.json") for n in os.listdir(d)))
         finally:
             self.service.TRIAL_APPROVED = old
+            self.service.BY_KEY["window-driver-open"] = dataclasses.replace(f, status="ready")
 
     def test_car_backup_reads_only(self):
         from wrenchlight import backup
@@ -334,14 +337,14 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue(j.source, j.key)
             if j.request is None:
                 self.assertNotEqual(j.evidence, bmwjobs.CAPTURED_TARGET, j.key)
-        # Nothing captured on the E70 yet, so nothing that writes may be runnable.
+        # Only standard commands and ones proven on Carl's E70 may be "ready".
         reg = bmwjobs.BY_KEY["dme-battery-register"]
         self.assertFalse(reg.read_only)
         self.assertEqual(reg.request, bytes.fromhex("31 30 00 10 00"))  # BMWDB n62_tue2 '0x3130001000'
         self.assertEqual(service.BY_KEY["battery-register"].status, "planned")
         for f in service.FUNCTIONS:
             if f.status == "ready":
-                self.assertEqual(f.key, "clear-all-faults")
+                self.assertIn(f.key, ("clear-all-faults", "window-driver-open", "window-driver-close"))
         # EMF and FRM addresses agree with the module list
         from wrenchlight import modules
         self.assertEqual(modules.BY_ADDRESS[bmwjobs.EMF].short, "EMF")

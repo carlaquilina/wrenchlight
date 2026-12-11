@@ -71,6 +71,8 @@ TRIAL_APPROVED: frozenset[str] = frozenset({"window-driver-open", "window-driver
 # ANSTEUER_ZEIT_BFT, IM_PANIK_MODUS; table FH_RICHTUNG: 00 neutral, 01 open, 03 close.
 # KWP2000 puts the local identifier before the control parameter: 30 0A 07 ...
 # STATUS_FENSTERHEBER is the matching ReportCurrentState read: 30 0A 01.
+# PROVEN 2026-12-11: Carl ran open and close on his E70 and both worked. This confirms the $30
+# layout <LID> <control> <args in job order> on the FRM, the base for the other $30 jobs.
 FRM = 0x72
 WINDOW_STATUS = bytes([0x30, 0x0A, 0x01])
 
@@ -147,15 +149,15 @@ FUNCTIONS: list[Function] = [
     # Carl (2026-12-11): start with simple commands like the driver's window to prove the write path.
     Function("window-driver-open", "component", "Driver's window: open for 1 second",
              "Moves the driver's window down for one second, with anti-trap protection on, then "
-             "reads the window status. The first test of a command taken from BMW's own notes.",
+             "reads the window status. Proven on Carl's E70.",
              "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
-             (Step(FRM, _window(0x01), 3.0, "Driver's window down for 1 s"),), "trial",
+             (Step(FRM, _window(0x01), 3.0, "Driver's window down for 1 s"),), "ready",
              backup_reads=(WINDOW_STATUS,)),
     Function("window-driver-close", "component", "Driver's window: close for 1 second",
              "Moves the driver's window up for one second, with anti-trap protection on, then "
              "reads the window status.",
              "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
-             (Step(FRM, _window(0x03), 3.0, "Driver's window up for 1 s"),), "trial",
+             (Step(FRM, _window(0x03), 3.0, "Driver's window up for 1 s"),), "ready",
              backup_reads=(WINDOW_STATUS,)),
     # Air suspension (ehc_70, 0x38), Carl's first pick after the window. STEUERN_DIGITALSIGNALE
     # ($30 <LID> $07 ShortTermAdjustment, args DIGITALWERT, ADJUSTMENT_TIME) on CTRL_BY_LOCAL_ID
