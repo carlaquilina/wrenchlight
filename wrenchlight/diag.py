@@ -73,7 +73,7 @@ class Diagnostics:
 
     def read_faults(self, address: int) -> list[dict]:
         resp = _check(self.link.kwp(address, READ_FAULTS, 2.0), 0x18)
-        return [f.to_dict() for f in dtc.parse_kwp_faults(resp)]
+        return [f.to_dict() for f in dtc.parse_kwp_faults(resp, address=address)]
 
     def clear_faults(self, address: int) -> None:
         _check(self.link.kwp(address, CLEAR_FAULTS, 3.0, allow_clear=True), 0x14)

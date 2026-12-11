@@ -81,7 +81,7 @@ public final class Diag {
     }
 
     public JSONArray readFaults(int a) throws IOException, JSONException {
-        return Dtc.parseKwp(check(link.kwp(a, Hex.bytes(0x18, 0x02, 0xFF, 0xFF), 2000, false), 0x18), notes);
+        return Dtc.parseKwp(check(link.kwp(a, Hex.bytes(0x18, 0x02, 0xFF, 0xFF), 2000, false), 0x18), notes, a);
     }
 
     public void clearFaults(int a) throws IOException {
@@ -89,7 +89,7 @@ public final class Diag {
     }
 
     public JSONArray obdFaults() throws IOException, JSONException {
-        return Dtc.parseMode03(link.obd(Hex.bytes(0x03), 1500));
+        return Dtc.parseMode03(link.obd(Hex.bytes(0x03), 1500), notes);
     }
 
     private java.util.Set<Integer> supported;

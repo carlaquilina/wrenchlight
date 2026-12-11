@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, bmwjobs, guide, probe as probe_mod, service, share
+from . import __version__, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -178,6 +178,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"functions": STATE.runner.catalogue()})
             if u.path == "/api/readings":
                 return self._json({"readings": bmwjobs.readings()})
+            if u.path == "/api/reports":
+                return self._json({"reports": reports.listing()})
+            if u.path == "/api/report":
+                return self._json(reports.load(q.get("id", [""])[0]))
+            if u.path == "/api/notes":
+                return self._json({"notes": dtc.load_notes()})
             if u.path == "/api/scan-progress":
                 d, t = STATE.scan_progress
                 return self._json({"done": d, "total": t})
@@ -237,6 +243,15 @@ class Handler(BaseHTTPRequestHandler):
                 r = bmwjobs.run_read(diag.link, str(b.get("key", "")))
                 STATE.add_log("info", "Reading %s: %s" % (r["key"], r.get("reply") or r.get("error")))
                 return self._json(r)
+            if u.path == "/api/reports/save":
+                r = reports.save(b.get("report"))
+                STATE.add_log("info", "Scan report saved: %s (%d faults)" % (r["id"], r["faults"]))
+                return self._json(r)
+            if u.path == "/api/reports/delete":
+                reports.delete(str(b.get("id", "")))
+                return self._json({"ok": True})
+            if u.path == "/api/notes":
+                return self._json({"notes": reports.set_note(str(b.get("key", "")), str(b.get("text", "")))})
             if u.path == "/api/probe":
                 hosts = [h.strip() for h in (b.get("hosts") or "").split(",") if h.strip()] or None
                 r = probe_mod.probe(hosts, log=lambda s: STATE.add_log("probe", s))
@@ -247,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _fail(self, e: Exception) -> None:
         kind = {GuardError: 403, LinkError: 502, TimeoutError: 504, DiagError: 422,
-                Unlicensed: 402, LicenceError: 400, service.ServiceError: 409}.get(type(e), 500)
+                Unlicensed: 402, LicenceError: 400, service.ServiceError: 409, reports.ReportError: 400}.get(type(e), 500)
         STATE.add_log("error", "%s: %s" % (type(e).__name__, e))
         self._json({"error": str(e) or type(e).__name__}, kind)
 
@@ -264,7 +279,9 @@ class RemoteHandler(Handler):
         # Viewers watch; anything that changes the car only runs from the main device.
         changes_car = self.command == "POST" and (path.startswith("/api/service/") or path == "/api/clear"
                                                    or path.startswith("/api/readings/"))
-        return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car
+        # Viewers can read saved reports but not delete them or change the notes on this device.
+        changes_files = self.command == "POST" and path in ("/api/reports/delete", "/api/notes")
+        return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car or changes_files
 
     def _viewer_ok(self) -> bool:
         return share.SHARE.allowed(self.headers.get("Cookie"))

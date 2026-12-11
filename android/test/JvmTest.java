@@ -150,6 +150,30 @@ public class JvmTest {
         check(closed, "viewer port closed after turning off");
     }
 
+    static void reportChecks(File tmp) throws Exception {
+        File d = new File(tmp, "reports-test");
+        if (d.exists()) for (File f : new File(d, "scans").listFiles() == null ? new File[0] : new File(d, "scans").listFiles()) f.delete();
+        d.mkdirs();
+        Reports rp = new Reports(d, "9.9");
+        JSONObject rep = new JSONObject("{\"modules\":[{\"address\":\"12\",\"short\":\"DME\",\"faults\":[{\"code\":\"2A82\"}]},{\"address\":\"60\",\"faults\":[]}],\"obd\":{\"faults\":[{\"code\":\"P0171\"}]}}");
+        JSONObject s1 = rp.save(rep);
+        check(s1.getInt("faults") == 2 && s1.getInt("with_faults") == 1 && s1.getInt("modules") == 2, "report summary " + s1);
+        check(rp.list().length() == 1, "report listed");
+        check(rp.load(s1.getString("id")).getString("app_version").equals("9.9"), "report reopens");
+        boolean refused = false;
+        try { rp.load("../licence"); } catch (Reports.ReportException e) { refused = true; }
+        check(refused, "report id must be a scan id");
+        java.util.Map<String, String> notes = new java.util.HashMap<String, String>();
+        rp.setNote(notes, "12:2a82", "VANOS");
+        java.util.Map<String, String> again = new java.util.HashMap<String, String>();
+        new Reports(d, "9.9").loadNotes(again);
+        check("VANOS".equals(again.get("12:2A82")), "note saved");
+        check(Dtc.parseKwp(Hex.bytes(0x58, 1, 0x2A, 0x82, 0x60), again, 0x12).getJSONObject(0).getString("description").equals("VANOS"), "module note used");
+        check(Dtc.parseKwp(Hex.bytes(0x58, 1, 0x2A, 0x82, 0x60), again, 0x72).getJSONObject(0).getString("description").equals(""), "note stays with its module");
+        rp.delete(s1.getString("id"));
+        check(rp.list().length() == 0, "report deleted");
+    }
+
     public static void main(String[] args) throws Exception {
         System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
         int pb = Integer.parseInt(args[0]), pe = Integer.parseInt(args[1]);
@@ -195,6 +219,7 @@ public class JvmTest {
         JSONObject ac = s.autoConnect();
         check(ac.getBoolean("ok") && ac.getJSONArray("steps").getJSONObject(2).getString("state").equals("done"), "guided connect " + ac);
         shareChecks(s, port);
+        reportChecks(tmp);
         System.out.println("HTTP on " + port + " fails=" + fails);
         if (args.length > 4) Thread.sleep(Long.parseLong(args[4]));
         System.exit(fails == 0 ? 0 : 1);
