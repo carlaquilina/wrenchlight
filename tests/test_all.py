@@ -184,7 +184,7 @@ class ServiceTests(unittest.TestCase):
         from wrenchlight import bmwjobs
         self.assertTrue(bmwjobs.APPROVED_READS)
         for k in bmwjobs.APPROVED_READS:
-            self.assertEqual(bmwjobs.BY_KEY[k].request[0], 0x22, k)
+            self.assertIn(bmwjobs.BY_KEY[k].request[0], (0x21, 0x22), k)
         self.assertNotIn("dme-battery-register", bmwjobs.APPROVED_READS)
         with tempfile.TemporaryDirectory() as d:
             r = bmwjobs.run_read(self.runner.diag.link, "dme-battery-pm1", d)  # simulator: synthetic
@@ -203,6 +203,96 @@ class ServiceTests(unittest.TestCase):
                 self.runner.run("t", "t")
         finally:
             del self.service.BY_KEY["t"]
+
+    def test_trial_window_needs_approval(self):
+        import dataclasses
+        self.assertEqual(self.service.BY_KEY["window-driver-open"].status, "ready")
+        f = dataclasses.replace(self.service.BY_KEY["window-driver-open"], status="trial")
+        self.service.BY_KEY["window-driver-open"] = f
+        self.assertEqual(f.steps[0].request, bytes.fromhex("30 0A 07 01 0A 00 00 00"))
+        self.assertEqual(self.service.BY_KEY["window-driver-close"].steps[0].request,
+                         bytes.fromhex("30 0A 07 03 0A 00 00 00"))
+        self.assertEqual(self.service.BY_KEY["window-passenger-open"].steps[0].request,
+                         bytes.fromhex("30 0A 07 00 00 01 0A 00"))
+        old = self.service.TRIAL_APPROVED
+        try:
+            self.service.TRIAL_APPROVED = frozenset()
+            self.assertFalse(self.runner.check("window-driver-open")["runnable"])
+            with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+                self.runner.run("window-driver-open", "window-driver-open")
+            self.service.TRIAL_APPROVED = frozenset({"window-driver-open"})
+            with tempfile.TemporaryDirectory() as d:
+                self.runner.backup_dir = d
+                self.assertTrue(self.runner.check("window-driver-open")["runnable"])
+                r = self.runner.run("window-driver-open", "window-driver-open")
+                # The simulator doesn't know $30, so it refuses; what matters is the exchange is kept.
+                self.assertIn("answer", r["results"][0])
+                self.assertEqual(r["after"][0]["request"], "30 0A 01")
+                self.assertTrue(any(n.endswith("-trial.json") for n in os.listdir(d)))
+        finally:
+            self.service.TRIAL_APPROVED = old
+            self.service.BY_KEY["window-driver-open"] = dataclasses.replace(f, status="ready")
+
+    def test_car_backup_reads_only(self):
+        from wrenchlight import backup
+        link = self.runner.diag.link
+        sent, real = [], link.kwp
+        def spy(addr, req, *a, **k):
+            sent.append(req[0])
+            return real(addr, req, *a, **k)
+        link.kwp = spy
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                r = backup.back_up(self.runner.diag, out_dir=d)
+                self.assertGreater(r["modules"], 0)
+                data = json.load(open(r["path"]))
+                self.assertEqual(data["kind"], "wrenchlight-car-backup")
+        finally:
+            link.kwp = real
+        self.assertTrue(set(sent) <= {0x1A, 0x21, 0x22}, set(sent))
+
+    def test_reads_survive_a_dropped_connection(self):
+        from wrenchlight import links
+        class Flaky(links.Link):
+            def __init__(self):
+                super().__init__()
+                self.drops, self.reopened, self.sent = 1, 0, []
+            def _kwp(self, target, payload, timeout):
+                self.sent.append(payload)
+                if self.drops:
+                    self.drops -= 1
+                    raise BrokenPipeError(32, "Broken pipe")
+                return bytes([payload[0] + 0x40]) + payload[1:]
+            def _reopen(self):
+                self.reopened += 1
+                return True
+        f = Flaky()
+        self.assertEqual(f.kwp(0x12, bytes.fromhex("22 40 22")), bytes.fromhex("62 40 22"))
+        self.assertEqual(f.reopened, 1)
+        f.drops = 1  # a write is never repeated by itself
+        with self.assertRaises(OSError):
+            f.kwp(0x72, bytes.fromhex("30 0A 07 01 0A 00 00 00"), permit=frozenset({0x30}))
+        self.assertEqual(f.reopened, 1)
+
+    def test_backup_reports_lost_connection(self):
+        from wrenchlight import backup, links
+        from wrenchlight.diag import Diagnostics
+        class Dead(links.Link):
+            def _kwp(self, target, payload, timeout):
+                if payload[:2] == b"\x1a\x80":
+                    return bytes.fromhex("5A 80 01")
+                raise BrokenPipeError(32, "Broken pipe")
+        d = Diagnostics(Dead())
+        with tempfile.TemporaryDirectory() as out:
+            old = backup.PACE
+            backup.PACE = 0
+            try:
+                r = backup.back_up(d, out_dir=out)
+            finally:
+                backup.PACE = old
+        self.assertFalse(r["complete"])
+        self.assertIn("Lost the connection", r["problem"])
+        self.assertTrue(r["missing"])
 
     def test_planned_functions_refuse(self):
         self.runner.check("cbs-reset-oil")
@@ -269,6 +359,96 @@ class EvidenceTests(unittest.TestCase):
             bmwjobs.read_data(req, bytes.fromhex("7F 22 31"))
         with self.assertRaisesRegex(bmwjobs.ReadError, "identifier 0014"):
             bmwjobs.read_data(req, bytes.fromhex("62 00 14 00 00"))
+        lreq = bytes.fromhex("21 C0")
+        self.assertEqual(bmwjobs.read_data(lreq, bytes.fromhex("61 C0 01 F4")), bytes.fromhex("01 F4"))
+        with self.assertRaisesRegex(bmwjobs.ReadError, "NRC 12"):
+            bmwjobs.read_data(lreq, bytes.fromhex("7F 21 12"))
+        with self.assertRaisesRegex(bmwjobs.ReadError, "identifier C1"):
+            bmwjobs.read_data(lreq, bytes.fromhex("61 C1 00"))
+        with self.assertRaises(ValueError):
+            bmwjobs.read_data(bytes.fromhex("30 11 07 01"), bytes.fromhex("70 11"))
+
+    def test_system_screens_read_only_and_decode(self):
+        from wrenchlight import links, systems
+        for sysname, jobs in systems.SYSTEMS.items():
+            for key, addr, req, dec, *_ in jobs:
+                self.assertTrue(req[0] in (0x21, 0x22) or links.is_report_state(req)
+                                or (addr == systems.OBD and req[0] == 0x01), key)
+
+        class Fake:
+            def kwp(self, addr, req, timeout=2.0):
+                if req == bytes([0x21, 0xC0]):
+                    return bytes.fromhex("61 C0 02 00 01 FC 30 C0 13 7E 13 8A")
+                if req == bytes([0x22, 0x00, 0x16]):
+                    return bytes.fromhex("62 00 16 FF D8")  # -40 N
+                if req == bytes([0x30, 0x31, 0x01]):
+                    return bytes.fromhex("70 31 01 00 44")
+                if req == bytes([0x30, 0x30, 0x01]):
+                    return bytes.fromhex("70 30 01 01")
+                if req == bytes([0x30, 0x18, 0x01]):
+                    return bytes.fromhex("70 18 01 C9")  # S1 closed, S2 short to GND, S3 open, S4 broken
+                if req == bytes([0x30, 0x22, 0x01]):
+                    return bytes.fromhex("70 22 01 13 88 00 00 09 C4 12 C0 13 88")
+                return bytes([0x7F, req[0], 0x12])
+        r = systems.live(Fake(), "air-suspension")
+        self.assertEqual(r["values"]["left"]["value"], 512)
+        self.assertEqual(r["values"]["right"]["value"], 508)
+        self.assertEqual(r["values"]["battery"]["value"], 12480)
+        r = systems.live(Fake(), "parking-brake")
+        self.assertEqual(r["values"]["force"], {"value": -40, "unit": "N"})
+        self.assertEqual(r["values"]["motor_current"]["value"], 6.8)
+        self.assertEqual(r["values"]["button"]["value"], "pulled")
+        self.assertIn("applies", r["errors"])
+        self.assertEqual(r["values"]["s1_state"]["value"], "closed")
+        self.assertEqual(r["values"]["s2_state"]["value"], "short to ground")
+        self.assertEqual(r["values"]["s4_state"]["value"], "broken wire or short to battery")
+        self.assertEqual(r["values"]["s1_mv"]["value"], 5000)
+        self.assertNotIn("applies", systems.live(Fake(), "parking-brake", full=False)["errors"])
+
+    def test_battery_screen_reads_obd_voltage_and_saves_tests(self):
+        from wrenchlight import systems
+
+        class Fake:
+            def obd(self, req, timeout=1.0):
+                return [bytes.fromhex("41 42 30 34")] if req[1] == 0x42 else [bytes.fromhex("41 0C 00 00")]
+
+            def kwp(self, addr, req, timeout=2.0):
+                return bytes([0x62]) + req[1:] + bytes.fromhex("01 02")
+        r = systems.live(Fake(), "battery")
+        self.assertEqual(r["values"]["volts"]["value"], 12.34)
+        self.assertEqual(r["values"]["rpm"]["value"], 0)
+        self.assertIn("ibs", r["raw"])
+        with tempfile.TemporaryDirectory() as d:
+            old, systems.BATTERY_TESTS = systems.BATTERY_TESTS, d
+            try:
+                out = systems.save_battery_test({"samples": [{"t": 1, "v": 12.3}]})
+                self.assertTrue(os.path.exists(out["path"]))
+                with self.assertRaises(ValueError):
+                    systems.save_battery_test({"nope": 1})
+            finally:
+                systems.BATTERY_TESTS = old
+
+    def test_system_controls_hand_back_and_stay_confirmed(self):
+        from wrenchlight import service
+        for k in ("ehc-deflate-left", "ehc-inflate-right", "ehc-hand-back", "emf-assembly-on", "window-passenger-open"):
+            f = service.BY_KEY[k]
+            self.assertIn(k, service.TRIAL_APPROVED)
+            self.assertTrue(f.system)
+            self.assertTrue(f.before, k)  # the safety list is always shown
+        for k in ("ehc-deflate-left", "ehc-inflate-right"):
+            steps = service.BY_KEY[k].steps
+            backs = [s for s in steps if s.always]
+            self.assertEqual(len(backs), 2, k)
+            self.assertTrue(all(s.request[2] == 0x00 for s in backs))
+        for f in service.FUNCTIONS:
+            for st in f.steps:
+                self.assertNotIn(st.request[0], (0x34, 0x35, 0x36, 0x37, 0x2E, 0x3B), f.key)
+
+    def test_ehc_valve_jobs_never_approved(self):
+        from wrenchlight import bmwjobs
+        for k in bmwjobs.APPROVED_READS:
+            self.assertNotIn(bmwjobs.BY_KEY[k].request[0], (0x2E, 0x30, 0x31, 0x3B, 0x3D), k)
+        self.assertIn("ehc-heights", bmwjobs.APPROVED_READS)
 
     def test_job_table(self):
         from wrenchlight import bmwjobs, service
@@ -278,19 +458,19 @@ class EvidenceTests(unittest.TestCase):
             self.assertTrue(j.source, j.key)
             if j.request is None:
                 self.assertNotEqual(j.evidence, bmwjobs.CAPTURED_TARGET, j.key)
-        # Nothing captured on the E70 yet, so nothing that writes may be runnable.
+        # Only standard commands and ones proven on Carl's E70 may be "ready".
         reg = bmwjobs.BY_KEY["dme-battery-register"]
         self.assertFalse(reg.read_only)
         self.assertEqual(reg.request, bytes.fromhex("31 30 00 10 00"))  # BMWDB n62_tue2 '0x3130001000'
         self.assertEqual(service.BY_KEY["battery-register"].status, "planned")
         for f in service.FUNCTIONS:
             if f.status == "ready":
-                self.assertEqual(f.key, "clear-all-faults")
+                self.assertIn(f.key, ("clear-all-faults", "window-driver-open", "window-driver-close"))
         # EMF and FRM addresses agree with the module list
         from wrenchlight import modules
         self.assertEqual(modules.BY_ADDRESS[bmwjobs.EMF].short, "EMF")
         self.assertEqual(modules.BY_ADDRESS[bmwjobs.FRM].short, "FRM")
-        self.assertEqual(service.BY_KEY["emf-values"].module, 0x2A)
+        self.assertEqual(service.BY_KEY["emf-assembly-on"].module, 0x2A)
 
 
 class FlowMixin:

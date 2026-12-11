@@ -38,6 +38,12 @@ OBD_FUNCTIONAL = 0x33
 LogFn = Callable[[str, str], None]
 
 
+def is_report_state(payload: bytes) -> bool:
+    """KWP $30 <local id> $01 is InputOutputControl "ReportCurrentState": it only reports a value
+    (force sensor, motor current, window status) and drives nothing, so it counts as a read."""
+    return len(payload) == 3 and payload[0] == 0x30 and payload[2] == 0x01
+
+
 class GuardError(PermissionError):
     pass
 
@@ -63,11 +69,24 @@ class Link:
         if sid in ALWAYS_BLOCKED:
             raise GuardError("Service 0x%02X (reprogramming) is never allowed" % sid)
         allowed = (sid in READ_ONLY_SERVICES or (sid == CLEAR_SERVICE and allow_clear)
-                   or (permit is not None and sid in permit))
+                   or is_report_state(payload) or (permit is not None and sid in permit))
         if not allowed:
             raise GuardError("Service 0x%02X blocked by read-only guard" % sid)
         with self.lock:
-            return self._kwp(target, payload, timeout)
+            try:
+                return self._kwp(target, payload, timeout)
+            except (OSError, LinkError) as e:
+                # The THOR sometimes drops the TCP connection mid-session ("Broken pipe").
+                # A read is safe to repeat, so reconnect once and ask again. Anything that
+                # changes the car is never repeated automatically.
+                if (isinstance(e, TimeoutError) or not (sid in READ_ONLY_SERVICES or is_report_state(payload))
+                        or not self._reopen()):
+                    raise
+                self.log("info", "Connection dropped (%s); reconnected, asking again" % (e or type(e).__name__))
+                return self._kwp(target, payload, timeout)
+
+    def _reopen(self) -> bool:
+        return False  # links that can reconnect override this
 
     def obd(self, payload: bytes, timeout: float = 1.0) -> list[bytes]:
         payload = bytes(payload)
@@ -157,6 +176,21 @@ class _TcpMixin:
         except Exception:
             pass
 
+    def _reopen(self) -> bool:
+        self.close()
+        time.sleep(0.5)
+        try:
+            self._connect(self.host, self.port)
+            self._after_reconnect()
+        except Exception as e:  # noqa: BLE001
+            self.log("info", "Reconnect failed: %s" % e)
+            return False
+        self.reconnects = getattr(self, "reconnects", 0) + 1
+        return True
+
+    def _after_reconnect(self) -> None:
+        pass
+
 
 class BmwFastTcpLink(_TcpMixin, Link):
     name = "bmw-fast"
@@ -165,6 +199,9 @@ class BmwFastTcpLink(_TcpMixin, Link):
         Link.__init__(self, log)
         self.host, self.port = host, port
         self._connect(host, port)
+        self.dec = tg.StreamDecoder()
+
+    def _after_reconnect(self) -> None:
         self.dec = tg.StreamDecoder()
 
     def _send(self, raw: bytes) -> None:
@@ -228,6 +265,10 @@ class ElmTcpLink(_TcpMixin, Link):
         self._connect(host, port)
         self.mode: tuple | None = None
         self.version = ""
+        self._init()
+
+    def _after_reconnect(self) -> None:
+        self.mode = None
         self._init()
 
     # -- low level -------------------------------------------------------

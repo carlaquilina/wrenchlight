@@ -11,6 +11,10 @@ Safety rules, in order:
   ready     - commands are standard and proven; runs after the check.
   unproven  - commands come from public sources but aren't proven on an E70. Never runs:
               Carl's rule (2026-12-01) is that nothing unproven is ever sent to a car.
+  trial     - bytes taken from BMW's own job notes (SGBD job text and argument tables), not yet
+              seen on a real E70. Runs only if Carl has approved that function as a trial
+              (TRIAL_APPROVED), after the check and the on-screen confirmation, and the exchange is
+              saved so it becomes evidence. Once it works on his car it becomes "ready".
   planned   - listed so people can see what's coming; can't run yet.
 """
 from __future__ import annotations
@@ -33,6 +37,8 @@ class Step:
     request: bytes
     timeout: float = 3.0
     what: str = ""
+    wait: float = 0.0     # seconds to wait after this step (e.g. let a valve stay open)
+    always: bool = False  # runs even if an earlier step failed (hand control back to the module)
 
 
 @dataclass(frozen=True)
@@ -47,16 +53,58 @@ class Function:
     steps: tuple[Step, ...] = ()
     status: str = "planned"
     backup_reads: tuple[bytes, ...] = ()
+    system: str = ""  # screen it belongs to: air-suspension, parking-brake, windows, engine, ...
 
     def to_dict(self) -> dict:
         return {"key": self.key, "group": self.group, "title": self.title, "summary": self.summary,
-                "risk": self.risk, "before": list(self.before), "status": self.status,
+                "risk": self.risk, "before": list(self.before), "status": self.status, "system": self.system,
                 "module": "all" if self.module == ALL_MODULES else modules.label(self.module)}
 
 
 IGNITION = "Ignition on, engine off"
 CHARGER = "A battery charger is connected (the battery must not drop below 12.5 V)"
 PARKED = "The car is parked, in P, with the handbrake on"
+CLEAR_WINDOW = "Nobody's hands or anything else are near the driver's window"
+
+# Trial functions Carl has approved to send (see `status` above).
+# Carl, 2026-12-11: "just give me the things that I can control and I will go through them one
+# after each other" (he runs each himself; the check, confirmation and backup still come first).
+TRIAL_APPROVED: frozenset[str] = frozenset({
+    "window-driver-open", "window-driver-close", "window-passenger-open", "window-passenger-close",
+    "ehc-deflate-left", "ehc-deflate-right", "ehc-inflate-left", "ehc-inflate-right", "ehc-hand-back",
+    "emf-assembly-on", "emf-assembly-off"})
+
+# FRM (frm_70) STEUERN_FENSTERHEBER: "$30 InputOutputControlByLocalIdentifier $07 ShortTermAdjustment
+# $0A", arguments in order RICHTUNG_FH_FAT, ANSTEUER_ZEIT_FAT (x100 ms), RICHTUNG_FH_BFT,
+# ANSTEUER_ZEIT_BFT, IM_PANIK_MODUS; table FH_RICHTUNG: 00 neutral, 01 open, 03 close.
+# KWP2000 puts the local identifier before the control parameter: 30 0A 07 ...
+# STATUS_FENSTERHEBER is the matching ReportCurrentState read: 30 0A 01.
+# PROVEN 2026-12-11: Carl ran open and close on his E70 and both worked. This confirms the $30
+# layout <LID> <control> <args in job order> on the FRM, the base for the other $30 jobs.
+FRM, EHC, EMF = 0x72, 0x38, 0x2A
+WINDOW_STATUS = bytes([0x30, 0x0A, 0x01])
+
+
+EHC_PULSE = 3  # seconds per press
+EHC_OUTPUTS = (0x11, 0x12, 0x13, 0x14)  # bag valve RL, bag valve RR, exhaust valve, compressor
+PARKED_NO_HANDBRAKE = "The car is parked in P on level ground"
+
+
+def _ehc_pulse(act: str, side: str) -> tuple:
+    bag = 0x11 if side == "left" else 0x12
+    other = 0x13 if act == "deflate" else 0x14  # exhaust valve to let air out, compressor to pump
+    on = lambda lid, what: Step(EHC, bytes([0x30, lid, 0x07, 0x01, 0x32]), 3.0, what)  # 0x32: 5 s if x100 ms
+    back = lambda lid, what: Step(EHC, bytes([0x30, lid, 0x00]), 3.0, what, always=True)
+    name = "exhaust valve" if act == "deflate" else "compressor"
+    return (on(bag, "Open the %s bag valve" % side),
+            Step(EHC, bytes([0x30, other, 0x07, 0x01, 0x32]), 3.0, "Switch on the " + name, wait=EHC_PULSE),
+            back(other, "Hand back the " + name), back(bag, "Hand back the %s bag valve" % side))
+
+
+def _window(direction: int, tenths: int = 10, passenger: bool = False) -> bytes:
+    if passenger:  # RICHTUNG_FH_BFT, ANSTEUER_ZEIT_BFT are the job's 3rd and 4th arguments
+        return bytes([0x30, 0x0A, 0x07, 0x00, 0x00, direction, tenths, 0x00])
+    return bytes([0x30, 0x0A, 0x07, direction, tenths, 0x00, 0x00, 0x00])
 
 FUNCTIONS: list[Function] = [
     # --- service -------------------------------------------------------
@@ -92,14 +140,6 @@ FUNCTIONS: list[Function] = [
              "every time the battery is replaced.",
              "low", modules.DME, (IGNITION, "The new battery is the same type and size as the old one")),
     # --- component tests ----------------------------------------------
-    Function("emf-values", "component", "Parking brake: live values",
-             "Shows what the electric parking brake module sees: motor current, clamping force, "
-             "switch and position. Read-only.",
-             "low", 0x2A, (IGNITION,)),
-    Function("emf-release-apply", "component", "Parking brake: release and apply",
-             "Commands the parking brake motor to release or apply while you watch the values, to "
-             "find a sticking caliper, a weak motor or a bad switch.",
-             "medium", 0x2A, (IGNITION, "The car is on level ground, in P, with the wheels chocked")),
     # --- adaptations ---------------------------------------------------
     Function("egs-adapt-reset", "adaptation", "Reset gearbox adaptations",
              "Clears the shift adaptations the ZF 6HP has learned. Useful after a fluid change. "
@@ -118,11 +158,76 @@ FUNCTIONS: list[Function] = [
     Function("ehc-ride-height", "adaptation", "Calibrate rear ride height",
              "Calibrates the rear air suspension height sensors. Needs the car on level ground and "
              "a tape measure.",
-             "medium", 0x38, ("The car is on level ground, doors closed", IGNITION, CHARGER)),
+             "medium", 0x38, ("The car is on level ground, doors closed", IGNITION, CHARGER), system="air-suspension"),
     Function("window-init", "adaptation", "Initialise windows",
              "Teaches the windows their end positions again so one-touch and anti-trap work, after "
              "a battery disconnect or a regulator change.",
-             "low", 0x00, (IGNITION, "All doors closed")),
+             "low", 0x00, (IGNITION, "All doors closed"), system="windows"),
+    # --- component tests ----------------------------------------------
+    # Carl (2026-12-11): start with simple commands like the driver's window to prove the write path.
+    Function("window-driver-open", "component", "Driver's window: open for 1 second",
+             "Moves the driver's window down for one second, with anti-trap protection on, then "
+             "reads the window status. Proven on Carl's E70.",
+             "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
+             (Step(FRM, _window(0x01), 3.0, "Driver's window down for 1 s"),), "ready",
+             backup_reads=(WINDOW_STATUS,), system="windows"),
+    Function("window-driver-close", "component", "Driver's window: close for 1 second",
+             "Moves the driver's window up for one second, with anti-trap protection on, then "
+             "reads the window status.",
+             "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
+             (Step(FRM, _window(0x03), 3.0, "Driver's window up for 1 s"),), "ready",
+             backup_reads=(WINDOW_STATUS,), system="windows"),
+    Function("window-passenger-open", "component", "Passenger's window: open for 1 second",
+             "Moves the front passenger's window down for one second, with anti-trap protection on, "
+             "then reads the window status. Same BMW job as the driver's window.",
+             "low", FRM, (IGNITION, "All doors closed", "Nobody's hands or anything else are near the passenger's window"),
+             (Step(FRM, _window(0x01, passenger=True), 3.0, "Passenger's window down for 1 s"),), "trial",
+             backup_reads=(WINDOW_STATUS,), system="windows"),
+    Function("window-passenger-close", "component", "Passenger's window: close for 1 second",
+             "Moves the front passenger's window up for one second, with anti-trap protection on, "
+             "then reads the window status.",
+             "low", FRM, (IGNITION, "All doors closed", "Nobody's hands or anything else are near the passenger's window"),
+             (Step(FRM, _window(0x03, passenger=True), 3.0, "Passenger's window up for 1 s"),), "trial",
+             backup_reads=(WINDOW_STATUS,), system="windows"),
+    # Air suspension (ehc_70, 0x38). STEUERN_DIGITALSIGNALE: $30 <LID> $07 ShortTermAdjustment,
+    # args DIGITALWERT (1 = on), ADJUSTMENT_TIME; CTRL_BY_LOCAL_ID 0x11 bag valve RL, 0x12 bag valve RR,
+    # 0x13 exhaust valve, 0x14 compressor. STEUERN_FREIGABE_ANSTEUERSIGNAL: $30 <LID> $00
+    # ReturnControlToECU. Layout <LID> <ctrl> <args> proven by the window job on Carl's FRM.
+    # Each press runs for EHC_PULSE seconds, then always hands every output back to the module.
+    *[Function("ehc-%s-%s" % (act, side), "component",
+               "%s the %s rear bag" % ("Let down" if act == "deflate" else "Pump up", side),
+               ("Opens the %s bag valve and the exhaust valve for %d seconds, then hands control back."
+                if act == "deflate" else
+                "Runs the compressor into the %s bag for %d seconds, then hands control back.")
+               % (side, EHC_PULSE),
+               "medium", EHC,
+               (PARKED, "Nobody is under the car") + (("The car is on a lift or on stands",) if act == "deflate" else ()),
+               _ehc_pulse(act, side), "trial", system="air-suspension")
+      for act in ("deflate", "inflate") for side in ("left", "right")],
+    Function("ehc-hand-back", "component", "Hand levelling back to the module",
+             "Ends any valve or compressor control and lets the air suspension level itself again.",
+             "low", EHC, (PARKED,),
+             tuple(Step(EHC, bytes([0x30, lid, 0x00]), 3.0, "Hand back output 0x%02X" % lid, always=True)
+                   for lid in EHC_OUTPUTS), "trial", system="air-suspension"),
+    # Parking brake (emf_70, 0x2A). BMW's module has no plain "apply" or "release" job; the
+    # switch does that, and the screen shows the force live while you use it. What it does have:
+    # STEUERN_MONTAGE_POS ($31 StartRoutineByLocalIdentifier $20) drives the actuator to its
+    # assembly (fully released) position; STEUERN_MONTAGE_MODE ($31 $21, arg 1 = on, 0 = off)
+    # keeps it there so it can't be applied while you work on cables or pads.
+    Function("emf-assembly-on", "component", "Release fully for work (assembly mode on)",
+             "Drives the parking brake to its fully released assembly position and keeps it there, "
+             "so cables, shoes or the actuator can be worked on. The switch won't apply it until "
+             "assembly mode is turned off.",
+             "medium", EMF, (PARKED_NO_HANDBRAKE, "Wheels chocked"),
+             (Step(EMF, bytes([0x31, 0x21, 0x01]), 3.0, "Assembly mode on"),
+              Step(EMF, bytes([0x31, 0x20]), 10.0, "Drive to the assembly position")), "trial",
+             system="parking-brake"),
+    Function("emf-assembly-off", "component", "Finish work (assembly mode off)",
+             "Turns assembly mode off so the parking brake works normally again. Pull the switch "
+             "afterwards to apply it and watch the force.",
+             "low", EMF, (PARKED_NO_HANDBRAKE, "Wheels chocked", "The work on the brake is finished"),
+             (Step(EMF, bytes([0x31, 0x21, 0x00]), 3.0, "Assembly mode off"),), "trial",
+             system="parking-brake"),
     # --- coding --------------------------------------------------------
     Function("coding-backup", "coding", "Back up module coding",
              "Reads and saves the coding of every module, so any later change can be put back. "
@@ -146,6 +251,12 @@ class ServiceError(RuntimeError):
     pass
 
 
+def _save_json(path: str, data: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        json.dump(data, fh, indent=2)
+
+
 @dataclass
 class Runner:
     """Belongs to one connection; a new connection starts with nothing checked."""
@@ -163,6 +274,7 @@ class Runner:
         for f in FUNCTIONS:
             d = f.to_dict()
             d["checked"] = f.key in self.checked
+            d["runnable"] = f.status == "ready" or (f.status == "trial" and f.key in TRIAL_APPROVED)
             out.append(d)
         return out
 
@@ -183,13 +295,15 @@ class Runner:
                                                else modules.label(f.module))}
         self.checked[key] = found
         self._log("Check for %s passed: %s" % (key, ", ".join(m["short"] + " " + m["address"] for m in found)))
-        return {"ok": True, "modules": found, "runnable": f.status != "planned",
-                "message": "Ready." if f.status != "planned" else
+        runnable = f.status == "ready" or (f.status == "trial" and key in TRIAL_APPROVED)
+        return {"ok": True, "modules": found, "runnable": runnable,
+                "message": "Ready." if runnable else
                 "The car answered, but this function isn't available yet."}
 
     def run(self, key: str, confirm: str) -> dict:
         f = self._get(key)
-        if f.status != "ready" or not f.steps:  # only proven commands are ever sent
+        allowed = f.status == "ready" or (f.status == "trial" and key in TRIAL_APPROVED)
+        if not allowed or not f.steps:  # only proven or Carl-approved trial commands are sent
             raise ServiceError("%s isn't available yet." % f.title)
         if key not in self.checked:
             raise ServiceError("Run the check first.")
@@ -199,40 +313,56 @@ class Runner:
         backup = self._backup(f, found)
         self._log("User confirmed %s; backup saved to %s" % (key, backup))
         results = []
+        stop = False
         for step in f.steps:
+            if stop and not step.always:
+                continue
             targets = [int(m["address"], 16) for m in found] if step.module == ALL_MODULES else [step.module]
             permit = frozenset({step.request[0]})
             for addr in targets:
                 r = {"module": modules.label(addr), "what": step.what}
                 try:
-                    _check(self.diag.link.kwp(addr, step.request, step.timeout, permit=permit),
-                           step.request[0])
+                    ans = self.diag.link.kwp(addr, step.request, step.timeout, permit=permit)
+                    r["answer"] = ans.hex(" ").upper()
+                    _check(ans, step.request[0])
                     r["ok"] = True
                 except (DiagError, TimeoutError) as e:
                     r["ok"], r["error"] = False, str(e) or "no answer"
                     if step.module != ALL_MODULES:
-                        results.append(r)
-                        return {"ok": False, "results": results, "backup": backup}
+                        stop = True
                 results.append(r)
+            if step.wait and not stop:
+                time.sleep(step.wait)
         self.checked.pop(key, None)  # a second run needs a fresh check
-        return {"ok": all(r["ok"] for r in results), "results": results, "backup": backup}
+        out = {"ok": all(r["ok"] for r in results), "results": results, "backup": backup}
+        if f.status == "trial":  # keep the evidence: what was sent, what came back, status after
+            time.sleep(1.2)
+            out["after"] = self._reads(f, found)
+            _save_json(os.path.join(self.backup_dir, "%s-%s-trial.json" % (time.strftime("%Y%m%d-%H%M%S"), key)),
+                       {"function": key, "steps": [s.request.hex(" ").upper() for s in f.steps], **out})
+        return out
 
     def _backup(self, f: Function, found: list[dict]) -> str:
         os.makedirs(self.backup_dir, exist_ok=True)
-        data = {"function": f.key, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "modules": found, "reads": []}
+        data = {"function": f.key, "time": time.strftime("%Y-%m-%d %H:%M:%S"), "modules": found,
+                "reads": self._reads(f, found)}
+        path = os.path.join(self.backup_dir, "%s-%s.json" % (time.strftime("%Y%m%d-%H%M%S"), f.key))
+        _save_json(path, data)
+        return path
+
+    def _reads(self, f: Function, found: list[dict]) -> list[dict]:
+        out = []
         for m in found:
             addr = int(m["address"], 16)
             for req in f.backup_reads:
+                # $30 <id> 01 is ReportCurrentState: it only reports, so it may pass for a backup read.
+                permit = frozenset({0x30}) if len(req) == 3 and req[0] == 0x30 and req[2] == 0x01 else None
                 try:
-                    data["reads"].append({"module": m["address"], "request": req.hex(" ").upper(),
-                                          "answer": self.diag.link.kwp(addr, req, 2.0).hex(" ").upper()})
+                    out.append({"module": m["address"], "request": req.hex(" ").upper(),
+                                "answer": self.diag.link.kwp(addr, req, 2.0, permit=permit).hex(" ").upper()})
                 except Exception as e:  # noqa: BLE001 - a failed read is recorded, not fatal
-                    data["reads"].append({"module": m["address"], "request": req.hex(" ").upper(),
-                                          "error": str(e)})
-        path = os.path.join(self.backup_dir, "%s-%s.json" % (time.strftime("%Y%m%d-%H%M%S"), f.key))
-        with open(path, "w") as fh:
-            json.dump(data, fh, indent=2)
-        return path
+                    out.append({"module": m["address"], "request": req.hex(" ").upper(), "error": str(e)})
+        return out
 
     def _get(self, key: str) -> Function:
         if key not in BY_KEY:

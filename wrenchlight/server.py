@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share
+from . import __version__, backup as backup_mod, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share, systems
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -170,6 +170,9 @@ class Handler(BaseHTTPRequestHandler):
                 keys = q.get("keys", [""])[0]
                 return self._json({"values": self._need_diag().live(keys.split(",") if keys else None,
                                                                    q.get("all", ["0"])[0] == "1")})
+            if u.path == "/api/system-live":
+                return self._json(systems.live(self._need_diag().link, q.get("system", [""])[0],
+                                                q.get("full", ["1"])[0] != "0"))
             if u.path == "/api/misfires":
                 return self._json(self._need_diag().misfires())
             if u.path == "/api/service":
@@ -238,6 +241,16 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/service/run":
                 self._need_diag()
                 return self._json(STATE.runner.run(str(b.get("key", "")), str(b.get("confirm", ""))))
+            if u.path == "/api/backup":
+                STATE.scan_progress = (0, 0)
+                r = backup_mod.back_up(self._need_diag(), lambda d, t: setattr(STATE, "scan_progress", (d, t)))
+                STATE.add_log("info", "Whole-car backup saved: %s (%d modules, %d coding blocks)"
+                              % (r["path"], r["modules"], r["coding_blocks"]))
+                return self._json(r)
+            if u.path == "/api/battery/save":
+                r = systems.save_battery_test(b.get("test"))
+                STATE.add_log("info", "Battery drain test saved: %s (%d samples)" % (r["path"], r["samples"]))
+                return self._json(r)
             if u.path == "/api/readings/read":
                 diag = self._need_diag()
                 r = bmwjobs.run_read(diag.link, str(b.get("key", "")))
@@ -278,7 +291,9 @@ class RemoteHandler(Handler):
             return True
         # Viewers watch; anything that changes the car only runs from the main device.
         changes_car = self.command == "POST" and (path.startswith("/api/service/") or path == "/api/clear"
-                                                   or path.startswith("/api/readings/"))
+                                                   or path.startswith("/api/readings/")
+                                                   or path == "/api/backup")
+        changes_car = changes_car or path == "/api/battery/save"
         # Viewers can read saved reports but not delete them or change the notes on this device.
         changes_files = self.command == "POST" and path in ("/api/reports/delete", "/api/notes")
         return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car or changes_files

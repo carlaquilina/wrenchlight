@@ -56,9 +56,30 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient()); // shows the confirm() on the Licence button
         web.loadUrl(startUrl(getIntent()));
         setContentView(web);
-        Updater.checkInBackground(this, new Updater.Busy() {
+        // onResume, which always follows, starts the update checks.
+    }
+
+    // Carl wants new versions picked up within minutes: check now, then every 5 minutes while open.
+    private final android.os.Handler ticker = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable updates = new Runnable() { public void run() {
+        Updater.checkInBackground(MainActivity.this, new Updater.Busy() {
             public boolean busy() { return server != null && server.isConnected(); }
         });
+        ticker.removeCallbacks(this);
+        ticker.postDelayed(this, 5 * 60 * 1000L);
+    }};
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        ticker.removeCallbacks(updates);
+        ticker.postDelayed(updates, 2000L);  // coming back to the app checks again
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        ticker.removeCallbacks(updates);
     }
 
     /** The website's setup page opens wrenchlight://open?key=XXXX; the key is handed to the screen to activate. */

@@ -52,6 +52,7 @@ tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--bg); }
 .tag.now { color: var(--bad); border-color: var(--bad); }
 .tag.mil { color: var(--warn); border-color: var(--warn); }
 .empty { color: var(--muted); padding: 10px 0; }
+.rd-sys { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 2px; }
 .svc { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
 .svc:first-of-type { border-top: 0; }
 .svc p { margin: 4px 0 0; color: var(--muted); }
@@ -189,6 +190,91 @@ details summary { cursor: pointer; }
   a { color: #000; text-decoration: none; }
 }
 html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent); border-color: color-mix(in srgb, var(--line) 70%, transparent); }
+/* Service: system tiles and live screens */
+.hubhead { display: flex; justify-content: space-between; gap: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line); min-height: 132px; position: relative;
+  box-shadow: 0 1px 0 rgba(0,0,0,.02), 0 8px 24px -16px rgba(0,0,0,.18);
+  transition: transform 120ms cubic-bezier(.2,.8,.2,1), border-color 120ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms cubic-bezier(.2,.8,.2,1);
+  animation: wl-in 220ms cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(min(var(--i, 0), 8) * 30ms); }
+.tile:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: 0 10px 28px -16px rgba(0,0,0,.4); }
+.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tile svg { width: 26px; height: 26px; color: var(--accent); }
+.tile b { font-size: 15px; } .tile p { margin: 0; color: var(--muted); font-size: 13px; }
+.tile .st { margin-top: auto; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.tile.soon svg { color: var(--muted); }
+html.native .tile { background: color-mix(in srgb, var(--panel) 82%, transparent); }
+.panelbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.panelbar h2 { margin: 0; font-size: 17px; }
+.back { all: unset; cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+.back:hover { color: var(--ink); } .back:focus-visible { outline: 2px solid var(--accent); }
+.livepill { margin-left: auto; display: inline-flex; gap: 7px; align-items: center; font-size: 12px; color: var(--muted); }
+.livepill.on .dot { background: var(--accent); } .livepill.on .dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: wl-pulse 1.4s ease-out infinite; }
+.livepill[hidden], .sysfoot[hidden] { display: none; }
+.livepill.err { color: var(--bad); } .livepill.err .dot { background: var(--bad); }
+.explain { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; color: var(--ink); }
+.meters { display: grid; gap: 12px; margin-bottom: 12px; } .meters.two { grid-template-columns: 1fr 1fr; }
+.meter { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 12px; }
+.meter .mh { font-size: 13px; color: var(--muted); }
+.meter .mv { margin: 2px 0 10px; } .meter .mv b { font: 700 34px var(--mono); font-variant-numeric: tabular-nums; color: var(--accent); }
+.meter.big .mv b { font-size: 44px; }
+.meter .mv small { font-size: 13px; color: var(--muted); margin-left: 4px; }
+.meter.stale .mv b { color: var(--muted); }
+.track { position: relative; height: 8px; border-radius: 4px; background: var(--line); }
+.track .span { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--accent) 28%, transparent); left: 0; width: 0;
+  transition: left 360ms cubic-bezier(.16,1,.3,1), width 360ms cubic-bezier(.16,1,.3,1); }
+.track .now { position: absolute; top: -4px; width: 3px; height: 16px; border-radius: 2px; background: var(--accent); left: 0; opacity: 0;
+  transition: left 360ms cubic-bezier(.16,1,.3,1); }
+.track .zero { position: absolute; top: -3px; width: 1px; height: 14px; background: var(--muted); opacity: 0; }
+.meter .mm { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.meter .mm b { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.mini { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.mini span { display: block; font-size: 12px; color: var(--muted); }
+.mini b { font: 700 20px var(--mono); font-variant-numeric: tabular-nums; }
+.mini small { font-size: 12px; color: var(--muted); margin-left: 3px; }
+.mini em { display: block; font-style: normal; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.swcard { margin-bottom: 14px; }
+.swrow { display: grid; grid-template-columns: 110px 90px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
+.swrow:first-child { border-top: 0; }
+.swrow.frow { grid-template-columns: 70px 1fr auto; }
+.bathero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin-bottom: 12px; }
+.bathero .meter { margin: 0; }
+.batstate { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.batstate .bs-k { font-size: 13px; color: var(--muted); }
+.batstate .bs-v { font: 700 22px/1.25 system-ui, sans-serif; margin: 4px 0 6px; }
+.batstate.ok .bs-v { color: var(--ok); } .batstate.warn .bs-v { color: var(--warn); } .batstate.bad .bs-v { color: var(--bad); }
+.batstate p { margin: 0; }
+.batchart, #drainCard { margin-bottom: 14px; }
+#batCanvas { width: 100%; height: 170px; display: block; }
+.dstep { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.dstep:first-child { border-top: 0; }
+.dstep .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--mono); border: 1px solid var(--line); background: var(--bg); }
+.dstep.run .dot { border-color: var(--accent); color: var(--accent); } .dstep.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.dstep b { display: block; font-size: 14px; } .dstep span { color: var(--muted); font-size: 13px; }
+.dstep .tm { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.dstep.run .tm { color: var(--accent); }
+.dres { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.dres table td { font-variant-numeric: tabular-nums; }
+.dres .verdict { margin: 10px 0 0; padding-left: 18px; } .dres .verdict li { margin: 4px 0; }
+@media (max-width: 760px) { .bathero { grid-template-columns: 1fr; } }
+.subh { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; }
+.howto { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+.ctrlgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.ctrl { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.ctrl h3 { margin: 0 0 2px; font-size: 14px; } .ctrl p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.ctrl .btn { min-width: 96px; }
+.ctrl .btn.busy { border-color: var(--accent); color: var(--accent); }
+.sysfoot { margin-top: 4px; } .sysfoot .row { align-items: center; }
+#sysRaw { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 10px; margin: 10px 0 0; }
+.planned { margin-top: 14px; }
+.planned .svc b { font-weight: 600; }
+.dlglive { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--accent); background: var(--bg); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+.soonpill { white-space: nowrap; flex: none; font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: 99px; padding: 1px 8px; }
+@media (max-width: 640px) { .meters.two { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .tile { animation: none; transition: none; } .track .span, .track .now { transition: none; } .livepill.on .dot::after { animation: none; } }
+html.native .meter, html.native .mini, html.native .ctrl, html.native .explain { background: color-mix(in srgb, var(--panel) 82%, transparent); }
 
 :root[data-theme="dark"] {
     --bg: #15171a; --panel: #1e2125; --ink: #ecebe8; --muted: #9a9ea5; --line: #2e3238;
@@ -357,17 +443,131 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
   </section>
 
   <section id="service">
-    <div class="card">
-      <h2>Service functions, adaptations and coding</h2>
-      <p class="hint" style="margin-bottom:0">These change things in the car, so each one checks the module first, asks you to confirm, and saves a backup before it sends anything. Only proven commands are ever sent to the car. Functions marked "Coming soon" are listed so you can see what's next; they can't run until their commands are proven.</p>
+    <div id="svcHub">
+      <div class="card hubhead">
+        <div><h2>Service and tests</h2>
+        <p class="hint" style="margin:0">Pick a system. Each screen shows the live numbers first, then the controls. Anything that moves something on the car checks the module, asks you to tick the safety list, and saves a backup before it sends a byte.</p></div>
+      </div>
+      <div class="tiles" id="svcTiles"></div>
     </div>
-    <div class="card" id="rdCard" hidden>
-      <h2>Battery and parking brake readings</h2>
-      <p class="hint">Read-only. These requests come from BMW's own job notes for your modules and haven't been checked on a real E70 yet, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded once we know the layout.</p>
-      <div class="row" style="margin:8px 0"><button class="btn" id="rdAll">Read all</button></div>
-      <div id="rdList"></div>
+    <div id="svcPanel" hidden>
+      <div class="panelbar"><button class="back" id="svcBack">‹ All systems</button><h2 id="svcPanelTitle"></h2>
+        <span class="livepill" id="sysLivePill" hidden><i class="dot"></i><span>Live</span></span></div>
+
+      <div data-panel="air-suspension" hidden>
+        <div class="explain">Your X5's air suspension is rear only and its module (EHC) has <b>no pressure sensors</b>. It measures the ride height at each rear wheel, so height is what you watch here: a bag going down or up shows as the height moving.</div>
+        <div class="meters two">
+          <div class="meter" data-m="left"><div class="mh">Left rear height</div><div class="mv"><b>–</b><small>mm</small></div><div class="track"><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
+          <div class="meter" data-m="right"><div class="mh">Right rear height</div><div class="mv"><b>–</b><small>mm</small></div><div class="track"><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
+        </div>
+        <div class="minis">
+          <div class="mini" data-m="diff"><span>Left minus right</span><b>–</b><small>mm</small></div>
+          <div class="mini" data-m="battery"><span>Battery at the module</span><b>–</b><small>V</small></div>
+          <div class="mini" data-m="sensor_left"><span>Sensor supply 1</span><b>–</b><small>mV</small></div>
+          <div class="mini" data-m="sensor_right"><span>Sensor supply 2</span><b>–</b><small>mV</small></div>
+        </div>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Left rear bag</h3><p>Each press runs for 3 seconds, then hands control back to the module.</p>
+            <div class="row"><button class="btn" data-run="ehc-deflate-left">Let down</button><button class="btn" data-run="ehc-inflate-left">Pump up</button></div></div>
+          <div class="ctrl"><h3>Right rear bag</h3><p>Each press runs for 3 seconds, then hands control back to the module.</p>
+            <div class="row"><button class="btn" data-run="ehc-deflate-right">Let down</button><button class="btn" data-run="ehc-inflate-right">Pump up</button></div></div>
+          <div class="ctrl"><h3>Back to normal</h3><p>Ends any valve or compressor control so the car levels itself again.</p>
+            <div class="row"><button class="btn" data-run="ehc-hand-back">Hand levelling back</button></div></div>
+        </div>
+      </div>
+
+      <div data-panel="parking-brake" hidden>
+        <div class="explain">The parking brake module (EMF) measures the <b>cable force in newtons (N)</b>, not torque in Nm. Around zero the sensor can read a little below zero, so negative numbers are normal there. BMW's module has no command that applies the brake or drives it to a chosen force; only the switch (or DSC) can apply it. From here you can release it fully, and check the switch itself below.</div>
+        <div class="meters">
+          <div class="meter big" data-m="force"><div class="mh">Force now</div><div class="mv"><b>–</b><small>N</small></div><div class="track"><span class="zero"></span><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
+        </div>
+        <div class="minis">
+          <div class="mini" data-m="button"><span>Switch</span><b>–</b></div>
+          <div class="mini" data-m="motor_current" data-keep="1"><span>Motor current</span><b>–</b><small>A</small><em class="mx2"></em></div>
+          <div class="mini" data-m="sensor_force"><span>Force sensor</span><b>–</b><small>N</small></div>
+          <div class="mini" data-m="sensor_mv"><span>Force sensor signal</span><b>–</b><small>mV</small></div>
+        </div>
+        <h3 class="subh">What the module remembers</h3>
+        <div class="minis">
+          <div class="mini" data-m="last_apply"><span>Last apply force</span><b>–</b><small>N</small></div>
+          <div class="mini" data-m="last_release"><span>Last release force</span><b>–</b><small>N</small></div>
+          <div class="mini" data-m="reached"><span>Force reached</span><b>–</b><small>N</small></div>
+          <div class="mini" data-m="applies"><span>Times applied</span><b>–</b></div>
+          <div class="mini" data-m="emergency_releases"><span>Emergency releases</span><b>–</b></div>
+        </div>
+        <div class="ctrl swcard"><h3>Switch check</h3>
+          <p>The switch has four contacts (S1 to S4). Work the switch up and down and watch them change. "Short" or "broken wire" points at the switch or its wiring, not the module. Contact states use BMW's table and haven't been checked on your car yet.</p>
+          <div id="swRows"></div><p class="hint" id="swSupply" style="margin:8px 0 0"></p></div>
+        <div class="ctrl swcard"><h3>Faults in the parking brake module</h3>
+          <div class="row" style="margin-bottom:8px"><button class="btn" id="emfFaults">Read faults</button></div><div id="emfFaultList"></div></div>
+        <div class="howto"><b>To test it:</b> foot on the brake, press the switch to release and pull it to apply. Watch "Force now" and the motor current. A healthy apply climbs quickly and both sides hold; a weak motor or sticking cable climbs slowly, stalls early or the current spikes.</div>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Release from the software</h3><p>Drives the brake fully off (BMW's assembly position) and holds it there until you press "Back to normal". Use it to free a stuck brake or to work on shoes, cables or the actuator.</p>
+            <div class="row"><button class="btn" data-run="emf-assembly-on">Release fully</button><button class="btn" data-run="emf-assembly-off">Back to normal</button></div></div>
+        </div>
+      </div>
+
+      <div data-panel="battery" hidden>
+        <div class="bathero">
+          <div class="meter big" data-m="volts"><div class="mh">Battery voltage <span class="hint" id="batSrc">(engine computer, standard OBD)</span></div><div class="mv"><b>–</b><small>V</small></div>
+            <div class="track"><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
+          <div class="batstate" id="batState"><div class="bs-k">Waiting for the car…</div><div class="bs-v"></div><p class="hint"></p></div>
+        </div>
+        <div class="ctrl batchart"><div class="row" style="justify-content:space-between;align-items:center"><h3>Last 10 minutes</h3><span class="hint" id="batRate"></span></div>
+          <canvas id="batCanvas" height="170"></canvas></div>
+        <div class="ctrl" id="drainCard"><h3>Drain test: is it the head unit?</h3>
+          <p>Ignition on, engine off. Wrenchlight watches the voltage while you follow three steps, then tells you what it found. Takes about 9 minutes; keep this screen open.</p>
+          <div id="drainSteps"></div>
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="drainGo">Start the test</button><button class="btn" id="drainStop" hidden>Stop</button></div>
+          <div id="drainResult"></div></div>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Your battery</h3><p>From its label. Used to judge charge and to check the car has it registered right.</p>
+            <div class="row"><div><label>Type</label><select id="batType"><option value="agm">AGM</option><option value="efb">EFB</option><option value="wet">Standard (flooded)</option></select></div>
+              <div><label>Capacity</label><select id="batAh"><option>70</option><option>80</option><option selected>90</option><option>95</option><option>105</option></select></div></div>
+            <p class="hint" style="margin:10px 0 0">The X5 4.8i came with a 90 Ah AGM. If yours is AGM but the car was told "standard", or the capacity differs, the alternator charges it to the wrong voltage and it slowly runs flat.</p></div>
+          <div class="ctrl"><h3>Battery memory in the engine computer</h3><p>Registered capacity, health, charge history, the last five battery changes and the overnight drain history. Read and saved as raw bytes; I decode them from your first capture.</p>
+            <div class="row"><button class="btn" id="batMem">Read and save</button></div><div id="batMemOut" class="mono hint" style="margin-top:8px;white-space:pre-wrap"></div></div>
+        </div>
+        <div class="explain"><b>Why a car goes flat after 10 to 20 minutes of radio</b><br>A healthy, charged 90 Ah battery runs a head unit for hours. If it dies in minutes, the battery was already low or has lost capacity. On an E70 the usual causes are: a new battery that was never registered or is coded as the wrong type, so it's never charged fully; a battery that has aged; or a head unit wired to permanent power that keeps the car's network awake overnight. The drain test and the battery memory tell these apart.</div>
+      </div>
+      <div data-panel="windows" hidden>
+        <div class="explain">Moves a front window for one second at a time, with anti-trap on. Driver's side is proven on your car; the passenger's side uses the same BMW command.</div>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Driver's window</h3><p>One second per press.</p>
+            <div class="row"><button class="btn" data-run="window-driver-open">Down</button><button class="btn" data-run="window-driver-close">Up</button></div></div>
+          <div class="ctrl"><h3>Passenger's window</h3><p>One second per press.</p>
+            <div class="row"><button class="btn" data-run="window-passenger-open">Down</button><button class="btn" data-run="window-passenger-close">Up</button></div></div>
+        </div>
+        <p class="hint">Window status from the light module (not decoded yet): <span class="mono" id="winRaw">–</span></p>
+      </div>
+
+      <div data-panel="backup" hidden>
+        <div class="card" id="bkCard">
+          <p class="hint">Read-only. Saves every module's identification, coding data and readings to a file, so the car can be put back the way it is now. Takes a minute or two. Restoring from a backup will be a separate, confirmed step.</p>
+          <div class="row" style="margin:8px 0"><button class="btn primary" id="bkGo">Back up now</button></div>
+          <div id="bkResult"></div>
+        </div>
+      </div>
+
+      <div data-panel="readings" hidden>
+        <div class="card" id="rdCard">
+          <p class="hint">Read-only: battery, parking brake, air suspension, engine adaptations, transfer case and key battery. These requests come from BMW's own job notes for your modules, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded.</p>
+          <div class="row" style="margin:8px 0"><button class="btn" id="rdAll">Read all</button></div>
+          <div id="rdList"></div>
+        </div>
+      </div>
+
+      <div data-panel="more" hidden>
+        <div class="explain">Everything else on the list. "Start" runs now; the rest are still being worked out and can't send anything yet.</div>
+        <div id="svcGroups"></div>
+      </div>
+      <div class="sysfoot" id="sysFoot" hidden>
+        <div class="row"><button class="btn" id="sysPause">Pause live</button><button class="btn" id="sysReset">Reset min and max</button><button class="linkbtn" id="sysRawBtn">Show raw bytes</button></div>
+        <pre class="mono hint" id="sysRaw" hidden></pre>
+        <p class="hint" id="sysNote">Numbers are decoded from BMW's notes for your module. If one looks wrong, the raw bytes show what the car sent.</p>
+      </div>
+      <div class="planned" id="sysPlanned"></div>
     </div>
-    <div id="svcGroups"><div class="empty">Loading…</div></div>
   </section>
 
   <section id="log">
@@ -408,6 +608,7 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
   <p id="svcSummary"></p>
   <p class="hint" id="svcModule"></p>
   <div id="svcBefore"></div>
+  <div id="svcLive" class="dlglive" hidden></div>
   <div id="svcResult"></div>
   <div class="row" style="justify-content:flex-end;margin-top:14px">
     <button class="btn" id="svcCancel">Cancel</button>
@@ -488,7 +689,11 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
         {label: "Car answers", state: "done", msg: "Simulated E70 engine computer answered"}]}); }
     if (p === "/api/disconnect") { connected = false; addLog("info", "Disconnected"); return ok(status()); }
     if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
+    if (p === "/api/service") return ok({functions: SERVICE.map(f => Object.assign({}, f, {runnable: f.status === "ready" || f.status === "trial"}))});
     if (p === "/api/readings") return ok({readings: READINGS});
+    if (p === "/api/battery/save") return ok({path: "~/Wrenchlight/battery-tests/drain-test-demo.json", samples: (b.test.samples || []).length});
+    if (p === "/api/backup") { const mods = Object.keys(ecus).map(a => ({module: (MODS[a] || ["?"])[0] + " (0x" + (+a).toString(16).toUpperCase().padStart(2, "0") + ")", coding_blocks: 0, readings: 0, complete: true}));
+      return ok({path: "~/Wrenchlight/car-backups/car-backup-demo.json", modules: mods.length, found: mods.length, complete: true, problem: "", reconnects: 0, missing: [], coding_blocks: 0, summary: mods}); }
     if (p === "/api/reports") return ok({reports: reports.map(summary)});
     if (p === "/api/report") { const r = reports.find(x => x.id === u.searchParams.get("id")); return r ? ok(r) : err(400, "Unknown report"); }
     if (p === "/api/reports/save") { const now = new Date(), r = Object.assign({}, b.report, {id: "scan-" + now.toISOString().replace(/\D/g, "").slice(0, 8) + "-" + now.toTimeString().slice(0, 8).replace(/:/g, "") + "-" + (reports.length + 1),
@@ -512,6 +717,7 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
     }
     if (p === "/api/faults") {
       await wait(250);
+      if (u.searchParams.get("addr") === "2A") return ok({faults: [{code: "6019", status: "60", kind: "bmw", description: "", flags: ["Present now"]}, {code: "600C", status: "20", kind: "bmw", description: "", flags: ["Stored"]}]});
       const r = kwp(parseInt(u.searchParams.get("addr"), 16), [0x18, 0x02, 0xFF, 0xFF]);
       if (!r) return err(504, "no answer from 0x" + u.searchParams.get("addr"));
       const out = [];
@@ -533,15 +739,19 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
     if (p === "/api/misfires") { await wait(400); addLog("tx", "OBD 06 A2-A9 (misfire monitor)");
       const m = {1: [0, 0], 2: [0, 0], 3: [0, 1], 4: [0, 0], 5: [7, 4], 6: [0, 0], 7: [0, 0], 8: [1, 0]};
       return ok({cylinders: Object.entries(m).map(([c, [recent, average]]) => ({cylinder: +c, recent, average}))}); }
-    if (p === "/api/service") return ok({functions: SERVICE});
+    if (p === "/api/system-live") { await wait(90); return ok(sysLive(u.searchParams.get("system"))); }
     if (p === "/api/readings/read") { await wait(300);
       const r = READINGS.find(x => x.key === b.key); addLog("tx", "(demo) " + r.request);
       return ok(Object.assign({}, r, {ok: false, error: "the online demo has no real car to read from"})); }
     if (p === "/api/service/check") { await wait(500);
+      const sf = SERVICE.find(f => f.key === b.key);
+      if (sf && sf.system) return ok({ok: true, runnable: true, message: "Ready.", modules: [{address: {"air-suspension": "38", "parking-brake": "2A", windows: "72"}[sf.system], short: sf.module.split(" ")[0]}]});
       if (b.key !== "clear-all-faults") return ok({ok: true, runnable: false, modules: [], message: "The car answered, but this function isn't available yet."});
       return ok({ok: true, runnable: true, message: "Ready.", modules: Object.keys(ecus).map(a => ({address: (+a).toString(16).toUpperCase().padStart(2, "0"), short: (MODS[a] || ["?"])[0]}))}); }
     if (p === "/api/service/run") { await wait(900);
       addLog("info", "User confirmed " + b.key + "; backup saved");
+      const rf = SERVICE.find(f => f.key === b.key);
+      if (rf && rf.system) { demoAct(b.key); return ok({ok: true, results: [{module: rf.module, ok: true, answer: "(demo)"}], backup: "~/Wrenchlight/backups/demo-" + b.key + ".json"}); }
       const res = Object.keys(ecus).map(a => { kwp(+a, [0x14, 0xFF, 0xFF]); return {module: (MODS[a] || ["?"])[0] + " (0x" + (+a).toString(16).toUpperCase().padStart(2, "0") + ")", ok: true}; });
       return ok({ok: true, results: res, backup: "~/Wrenchlight/backups/demo-clear-all-faults.json"}); }
     if (p === "/api/share") {
@@ -550,9 +760,41 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
     return err(404, "not found");
   };
   // Generated from wrenchlight/service.py (tests check they match).
-  const SERVICE = [{"key": "clear-all-faults", "group": "service", "title": "Clear all fault memories", "summary": "Erases the stored fault codes in every module that answers. Faults that are still present come back. Read and save the faults first if you want a record.", "risk": "low", "before": ["Ignition on, engine off"], "status": "ready", "module": "all"}, {"key": "cbs-reset-oil", "group": "service", "title": "Reset the engine oil service", "summary": "Resets the engine oil service after an oil change. On the E70 the engine computer keeps this item, not the instrument cluster.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "module": "DME (0x12)"}, {"key": "cbs-reset-brakes", "group": "service", "title": "Reset the brake pad service", "summary": "Resets the front or rear brake pad service after new pads and wear sensor. On the E70 the stability control (DSC) keeps these items.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "module": "DSC (0x29)"}, {"key": "cbs-reset-microfilter", "group": "service", "title": "Reset the microfilter service", "summary": "Resets the cabin microfilter service after a new filter. On the E70 the climate control keeps it.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "module": "IHKA (0x78)"}, {"key": "cbs-reset-cluster", "group": "service", "title": "Reset brake fluid or vehicle check", "summary": "Resets the items the instrument cluster keeps itself: brake fluid, vehicle check and the statutory inspections.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "module": "KOMBI (0x60)"}, {"key": "battery-history", "group": "service", "title": "Battery registration history", "summary": "Shows the mileage of the last five battery registrations the engine computer remembers, so you can see whether a replacement was registered. Read-only.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "module": "DME (0x12)"}, {"key": "battery-register", "group": "service", "title": "Register a new battery", "summary": "Tells the engine computer a new battery is fitted so it charges it correctly. Do this every time the battery is replaced.", "risk": "low", "before": ["Ignition on, engine off", "The new battery is the same type and size as the old one"], "status": "planned", "module": "DME (0x12)"}, {"key": "emf-values", "group": "component", "title": "Parking brake: live values", "summary": "Shows what the electric parking brake module sees: motor current, clamping force, switch and position. Read-only.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "module": "EMF (0x2A)"}, {"key": "emf-release-apply", "group": "component", "title": "Parking brake: release and apply", "summary": "Commands the parking brake motor to release or apply while you watch the values, to find a sticking caliper, a weak motor or a bad switch.", "risk": "medium", "before": ["Ignition on, engine off", "The car is on level ground, in P, with the wheels chocked"], "status": "planned", "module": "EMF (0x2A)"}, {"key": "egs-adapt-reset", "group": "adaptation", "title": "Reset gearbox adaptations", "summary": "Clears the shift adaptations the ZF 6HP has learned. Useful after a fluid change. Shifts can feel firm for the first drives while it relearns.", "risk": "medium", "before": ["Ignition on, engine off", "The car is parked, in P, with the handbrake on"], "status": "planned", "module": "EGS (0x18)"}, {"key": "valvetronic-learn", "group": "adaptation", "title": "Valvetronic stop learning", "summary": "Relearns the end stops of the N62 Valvetronic motors, needed after replacing a motor, sensor or eccentric shaft. The motors move during the test.", "risk": "medium", "before": ["Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)"], "status": "planned", "module": "DME (0x12)"}, {"key": "throttle-adapt-reset", "group": "adaptation", "title": "Reset throttle adaptation", "summary": "Clears the learned throttle values, for example after cleaning the throttle body.", "risk": "medium", "before": ["Ignition on, engine off"], "status": "planned", "module": "DME (0x12)"}, {"key": "fuel-trim-reset", "group": "adaptation", "title": "Reset fuel trim adaptations", "summary": "Clears the learned fuel mixture corrections, for example after fixing a vacuum leak.", "risk": "medium", "before": ["Ignition on, engine off"], "status": "planned", "module": "DME (0x12)"}, {"key": "ehc-ride-height", "group": "adaptation", "title": "Calibrate rear ride height", "summary": "Calibrates the rear air suspension height sensors. Needs the car on level ground and a tape measure.", "risk": "medium", "before": ["The car is on level ground, doors closed", "Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)"], "status": "planned", "module": "EHC (0x38)"}, {"key": "window-init", "group": "adaptation", "title": "Initialise windows", "summary": "Teaches the windows their end positions again so one-touch and anti-trap work, after a battery disconnect or a regulator change.", "risk": "low", "before": ["Ignition on, engine off", "All doors closed"], "status": "planned", "module": "JBE (0x00)"}, {"key": "coding-backup", "group": "coding", "title": "Back up module coding", "summary": "Reads and saves the coding of every module, so any later change can be put back. Read-only: nothing in the car changes.", "risk": "low", "before": ["Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)"], "status": "planned", "module": "all"}, {"key": "ahl-off", "group": "coding", "title": "Turn off adaptive headlights", "summary": "Codes the light module to stop using the swivelling (adaptive) headlights, which clears a nagging adaptive-light fault. It won't fix a headlight that is out because of a dead bulb, ballast or headlight control unit. Can be put back from the backup.", "risk": "high", "before": ["Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)", "A coding backup was made today"], "status": "planned", "module": "FRM (0x72)"}, {"key": "coding-change", "group": "coding", "title": "Change coding options", "summary": "Turns features on or off, such as lights, comfort opening and the hidden menus. Always backs up first.", "risk": "high", "before": ["Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)", "A coding backup was made today"], "status": "planned", "module": "all"}];
+  const SERVICE = [{"key": "clear-all-faults", "group": "service", "title": "Clear all fault memories", "summary": "Erases the stored fault codes in every module that answers. Faults that are still present come back. Read and save the faults first if you want a record.", "risk": "low", "before": ["Ignition on, engine off"], "status": "ready", "system": "", "module": "all"}, {"key": "cbs-reset-oil", "group": "service", "title": "Reset the engine oil service", "summary": "Resets the engine oil service after an oil change. On the E70 the engine computer keeps this item, not the instrument cluster.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "system": "", "module": "DME (0x12)"}, {"key": "cbs-reset-brakes", "group": "service", "title": "Reset the brake pad service", "summary": "Resets the front or rear brake pad service after new pads and wear sensor. On the E70 the stability control (DSC) keeps these items.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "system": "", "module": "DSC (0x29)"}, {"key": "cbs-reset-microfilter", "group": "service", "title": "Reset the microfilter service", "summary": "Resets the cabin microfilter service after a new filter. On the E70 the climate control keeps it.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "system": "", "module": "IHKA (0x78)"}, {"key": "cbs-reset-cluster", "group": "service", "title": "Reset brake fluid or vehicle check", "summary": "Resets the items the instrument cluster keeps itself: brake fluid, vehicle check and the statutory inspections.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "system": "", "module": "KOMBI (0x60)"}, {"key": "battery-history", "group": "service", "title": "Battery registration history", "summary": "Shows the mileage of the last five battery registrations the engine computer remembers, so you can see whether a replacement was registered. Read-only.", "risk": "low", "before": ["Ignition on, engine off"], "status": "planned", "system": "", "module": "DME (0x12)"}, {"key": "battery-register", "group": "service", "title": "Register a new battery", "summary": "Tells the engine computer a new battery is fitted so it charges it correctly. Do this every time the battery is replaced.", "risk": "low", "before": ["Ignition on, engine off", "The new battery is the same type and size as the old one"], "status": "planned", "system": "", "module": "DME (0x12)"}, {"key": "egs-adapt-reset", "group": "adaptation", "title": "Reset gearbox adaptations", "summary": "Clears the shift adaptations the ZF 6HP has learned. Useful after a fluid change. Shifts can feel firm for the first drives while it relearns.", "risk": "medium", "before": ["Ignition on, engine off", "The car is parked, in P, with the handbrake on"], "status": "planned", "system": "", "module": "EGS (0x18)"}, {"key": "valvetronic-learn", "group": "adaptation", "title": "Valvetronic stop learning", "summary": "Relearns the end stops of the N62 Valvetronic motors, needed after replacing a motor, sensor or eccentric shaft. The motors move during the test.", "risk": "medium", "before": ["Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)"], "status": "planned", "system": "", "module": "DME (0x12)"}, {"key": "throttle-adapt-reset", "group": "adaptation", "title": "Reset throttle adaptation", "summary": "Clears the learned throttle values, for example after cleaning the throttle body.", "risk": "medium", "before": ["Ignition on, engine off"], "status": "planned", "system": "", "module": "DME (0x12)"}, {"key": "fuel-trim-reset", "group": "adaptation", "title": "Reset fuel trim adaptations", "summary": "Clears the learned fuel mixture corrections, for example after fixing a vacuum leak.", "risk": "medium", "before": ["Ignition on, engine off"], "status": "planned", "system": "", "module": "DME (0x12)"}, {"key": "ehc-ride-height", "group": "adaptation", "title": "Calibrate rear ride height", "summary": "Calibrates the rear air suspension height sensors. Needs the car on level ground and a tape measure.", "risk": "medium", "before": ["The car is on level ground, doors closed", "Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)"], "status": "planned", "system": "air-suspension", "module": "EHC (0x38)"}, {"key": "window-init", "group": "adaptation", "title": "Initialise windows", "summary": "Teaches the windows their end positions again so one-touch and anti-trap work, after a battery disconnect or a regulator change.", "risk": "low", "before": ["Ignition on, engine off", "All doors closed"], "status": "planned", "system": "windows", "module": "JBE (0x00)"}, {"key": "window-driver-open", "group": "component", "title": "Driver's window: open for 1 second", "summary": "Moves the driver's window down for one second, with anti-trap protection on, then reads the window status. Proven on Carl's E70.", "risk": "low", "before": ["Ignition on, engine off", "All doors closed", "Nobody's hands or anything else are near the driver's window"], "status": "ready", "system": "windows", "module": "FRM (0x72)"}, {"key": "window-driver-close", "group": "component", "title": "Driver's window: close for 1 second", "summary": "Moves the driver's window up for one second, with anti-trap protection on, then reads the window status.", "risk": "low", "before": ["Ignition on, engine off", "All doors closed", "Nobody's hands or anything else are near the driver's window"], "status": "ready", "system": "windows", "module": "FRM (0x72)"}, {"key": "window-passenger-open", "group": "component", "title": "Passenger's window: open for 1 second", "summary": "Moves the front passenger's window down for one second, with anti-trap protection on, then reads the window status. Same BMW job as the driver's window.", "risk": "low", "before": ["Ignition on, engine off", "All doors closed", "Nobody's hands or anything else are near the passenger's window"], "status": "trial", "system": "windows", "module": "FRM (0x72)"}, {"key": "window-passenger-close", "group": "component", "title": "Passenger's window: close for 1 second", "summary": "Moves the front passenger's window up for one second, with anti-trap protection on, then reads the window status.", "risk": "low", "before": ["Ignition on, engine off", "All doors closed", "Nobody's hands or anything else are near the passenger's window"], "status": "trial", "system": "windows", "module": "FRM (0x72)"}, {"key": "ehc-deflate-left", "group": "component", "title": "Let down the left rear bag", "summary": "Opens the left bag valve and the exhaust valve for 3 seconds, then hands control back.", "risk": "medium", "before": ["The car is parked, in P, with the handbrake on", "Nobody is under the car", "The car is on a lift or on stands"], "status": "trial", "system": "air-suspension", "module": "EHC (0x38)"}, {"key": "ehc-deflate-right", "group": "component", "title": "Let down the right rear bag", "summary": "Opens the right bag valve and the exhaust valve for 3 seconds, then hands control back.", "risk": "medium", "before": ["The car is parked, in P, with the handbrake on", "Nobody is under the car", "The car is on a lift or on stands"], "status": "trial", "system": "air-suspension", "module": "EHC (0x38)"}, {"key": "ehc-inflate-left", "group": "component", "title": "Pump up the left rear bag", "summary": "Runs the compressor into the left bag for 3 seconds, then hands control back.", "risk": "medium", "before": ["The car is parked, in P, with the handbrake on", "Nobody is under the car"], "status": "trial", "system": "air-suspension", "module": "EHC (0x38)"}, {"key": "ehc-inflate-right", "group": "component", "title": "Pump up the right rear bag", "summary": "Runs the compressor into the right bag for 3 seconds, then hands control back.", "risk": "medium", "before": ["The car is parked, in P, with the handbrake on", "Nobody is under the car"], "status": "trial", "system": "air-suspension", "module": "EHC (0x38)"}, {"key": "ehc-hand-back", "group": "component", "title": "Hand levelling back to the module", "summary": "Ends any valve or compressor control and lets the air suspension level itself again.", "risk": "low", "before": ["The car is parked, in P, with the handbrake on"], "status": "trial", "system": "air-suspension", "module": "EHC (0x38)"}, {"key": "emf-assembly-on", "group": "component", "title": "Release fully for work (assembly mode on)", "summary": "Drives the parking brake to its fully released assembly position and keeps it there, so cables, shoes or the actuator can be worked on. The switch won't apply it until assembly mode is turned off.", "risk": "medium", "before": ["The car is parked in P on level ground", "Wheels chocked"], "status": "trial", "system": "parking-brake", "module": "EMF (0x2A)"}, {"key": "emf-assembly-off", "group": "component", "title": "Finish work (assembly mode off)", "summary": "Turns assembly mode off so the parking brake works normally again. Pull the switch afterwards to apply it and watch the force.", "risk": "low", "before": ["The car is parked in P on level ground", "Wheels chocked", "The work on the brake is finished"], "status": "trial", "system": "parking-brake", "module": "EMF (0x2A)"}, {"key": "coding-backup", "group": "coding", "title": "Back up module coding", "summary": "Reads and saves the coding of every module, so any later change can be put back. Read-only: nothing in the car changes.", "risk": "low", "before": ["Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)"], "status": "planned", "system": "", "module": "all"}, {"key": "ahl-off", "group": "coding", "title": "Turn off adaptive headlights", "summary": "Codes the light module to stop using the swivelling (adaptive) headlights, which clears a nagging adaptive-light fault. It won't fix a headlight that is out because of a dead bulb, ballast or headlight control unit. Can be put back from the backup.", "risk": "high", "before": ["Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)", "A coding backup was made today"], "status": "planned", "system": "", "module": "FRM (0x72)"}, {"key": "coding-change", "group": "coding", "title": "Change coding options", "summary": "Turns features on or off, such as lights, comfort opening and the hidden menus. Always backs up first.", "risk": "high", "before": ["Ignition on, engine off", "A battery charger is connected (the battery must not drop below 12.5 V)", "A coding backup was made today"], "status": "planned", "system": "", "module": "all"}];
   // Generated from wrenchlight/bmwjobs.py (tests check they match).
-  const READINGS = [{"key": "dme-battery-pm1", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_SYSTEMCHECK_PM_INFO_1", "request": "22 40 22", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224022'", "what": "Power management field 1, includes the km at the last 5 battery replacements", "results": ["STAT_BATTERIETAUSCH_LETZTER_WERT .. _FUENFTLETZTER_WERT: 0-655350 km", "STAT_KM_STAND_AKTUELL_WERT: 0-655350 km", "STAT_BATTERIELADUNG_GESAMT_WERT / ENTLADUNG: 0-19088 Ah"], "tested_on": "", "read_only": true}, {"key": "dme-battery-pm2", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_SYSTEMCHECK_PM_INFO_2", "request": "22 40 23", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224023'", "what": "Power management field 2: registered capacity, state of health, state of charge", "results": ["STAT_BATTERIE_KAPAZITAET_WERT: 0-255 Ah", "STAT_SOH_WERT: -50..49.6 %", "STAT_SOC_FIT_WERT: 0-100 %", "STAT_KALIBRIER_EVENT_CNT_WERT: 0-255"], "tested_on": "", "read_only": true}, {"key": "dme-battery-bze", "sgbd": "n62_tue2", "address": "12", "job": "_STATUS_BZEINFO", "request": "22 40 1A", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x22401A'", "what": "Battery condition detection: capacity loss over the last 5 starts", "results": ["STAT_QV_OUT_M_WERT: 0-99.6 %", "STAT_QV_OUT_1..5_WERT: Ah"], "tested_on": "", "read_only": true}, {"key": "dme-ubatt", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_UBATT", "request": "22 40 00", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224000'", "what": "Battery voltage seen by the DME", "results": [], "tested_on": "", "read_only": true}, {"key": "dme-ibs", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_MESSWERTE_IBS", "request": "22 40 2B", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x22402B'", "what": "Battery sensor: temperature, voltage, current", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-force-reached", "sgbd": "emf_70", "address": "2A", "job": "STATUS_FESTELLKRAFT_LESEN", "request": "22 00 01", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '$22 ... $0001 F_ERREICHT'", "what": "Clamping force reached", "results": ["STAT_F_ERREICHT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-release", "sgbd": "emf_70", "address": "2A", "job": "STATUS_LETZTE_LOESEKRAFT", "request": "22 00 14", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0014 F_LOESE'", "what": "Last release force", "results": ["STAT_LETZTE_LOESEKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-apply", "sgbd": "emf_70", "address": "2A", "job": "STATUS_LETZTE_ANZUGSKRAFT", "request": "22 00 15", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0015 F_ANZ'", "what": "Last apply force", "results": ["STAT_LETZTE_ANZUGSKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-now", "sgbd": "emf_70", "address": "2A", "job": "STATUS_AKTUELLE_ISTKRAFT", "request": "22 00 16", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0016 F_IST'", "what": "Current force", "results": ["STAT_AKTUELLE_ISTKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-count-apply-button", "sgbd": "emf_70", "address": "2A", "job": "STATUS_BETAETIGUNGSZAEHLER_ANZ", "request": "22 00 17", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0017'", "what": "Button presses, apply direction", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-release-button", "sgbd": "emf_70", "address": "2A", "job": "STATUS_BETAETIGUNGSZAEHLER_LOES", "request": "22 00 18", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0018'", "what": "Button presses, release direction", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-applies", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_FESTSTELLVORGAENGE", "request": "22 00 19", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0019'", "what": "Number of applications", "results": ["STAT_ANZAHL_FESTSTELLVORGAENGE_WERT: 0-4294967295"], "tested_on": "", "read_only": true}, {"key": "emf-count-emergency", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_NOTENTRIEGELUNGEN", "request": "22 00 20", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0020'", "what": "Emergency releases", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-degraded", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_DEGRADED_MODI", "request": "22 00 21", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0021'", "what": "Times the brake ran in a degraded mode", "results": [], "tested_on": "", "read_only": true}];
+  const READINGS = [{"key": "dme-battery-pm1", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_SYSTEMCHECK_PM_INFO_1", "request": "22 40 22", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224022'", "what": "Power management field 1, includes the km at the last 5 battery replacements", "results": ["STAT_BATTERIETAUSCH_LETZTER_WERT .. _FUENFTLETZTER_WERT: 0-655350 km", "STAT_KM_STAND_AKTUELL_WERT: 0-655350 km", "STAT_BATTERIELADUNG_GESAMT_WERT / ENTLADUNG: 0-19088 Ah"], "tested_on": "", "read_only": true}, {"key": "dme-battery-pm2", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_SYSTEMCHECK_PM_INFO_2", "request": "22 40 23", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224023'", "what": "Power management field 2: registered capacity, state of health, state of charge", "results": ["STAT_BATTERIE_KAPAZITAET_WERT: 0-255 Ah", "STAT_SOH_WERT: -50..49.6 %", "STAT_SOC_FIT_WERT: 0-100 %", "STAT_KALIBRIER_EVENT_CNT_WERT: 0-255"], "tested_on": "", "read_only": true}, {"key": "dme-battery-bze", "sgbd": "n62_tue2", "address": "12", "job": "_STATUS_BZEINFO", "request": "22 40 1A", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x22401A'", "what": "Battery condition detection: capacity loss over the last 5 starts", "results": ["STAT_QV_OUT_M_WERT: 0-99.6 %", "STAT_QV_OUT_1..5_WERT: Ah"], "tested_on": "", "read_only": true}, {"key": "dme-ubatt", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_UBATT", "request": "22 40 00", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224000'", "what": "Battery voltage seen by the DME", "results": [], "tested_on": "", "read_only": true}, {"key": "dme-ibs", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_MESSWERTE_IBS", "request": "22 40 2B", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x22402B'", "what": "Battery sensor: temperature, voltage, current", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-force-reached", "sgbd": "emf_70", "address": "2A", "job": "STATUS_FESTELLKRAFT_LESEN", "request": "22 00 01", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '$22 ... $0001 F_ERREICHT'", "what": "Clamping force reached", "results": ["STAT_F_ERREICHT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-release", "sgbd": "emf_70", "address": "2A", "job": "STATUS_LETZTE_LOESEKRAFT", "request": "22 00 14", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0014 F_LOESE'", "what": "Last release force", "results": ["STAT_LETZTE_LOESEKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-apply", "sgbd": "emf_70", "address": "2A", "job": "STATUS_LETZTE_ANZUGSKRAFT", "request": "22 00 15", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0015 F_ANZ'", "what": "Last apply force", "results": ["STAT_LETZTE_ANZUGSKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-now", "sgbd": "emf_70", "address": "2A", "job": "STATUS_AKTUELLE_ISTKRAFT", "request": "22 00 16", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0016 F_IST'", "what": "Current force", "results": ["STAT_AKTUELLE_ISTKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-count-apply-button", "sgbd": "emf_70", "address": "2A", "job": "STATUS_BETAETIGUNGSZAEHLER_ANZ", "request": "22 00 17", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0017'", "what": "Button presses, apply direction", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-release-button", "sgbd": "emf_70", "address": "2A", "job": "STATUS_BETAETIGUNGSZAEHLER_LOES", "request": "22 00 18", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0018'", "what": "Button presses, release direction", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-applies", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_FESTSTELLVORGAENGE", "request": "22 00 19", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0019'", "what": "Number of applications", "results": ["STAT_ANZAHL_FESTSTELLVORGAENGE_WERT: 0-4294967295"], "tested_on": "", "read_only": true}, {"key": "emf-count-emergency", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_NOTENTRIEGELUNGEN", "request": "22 00 20", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0020'", "what": "Emergency releases", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-degraded", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_DEGRADED_MODI", "request": "22 00 21", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0021'", "what": "Times the brake ran in a degraded mode", "results": [], "tested_on": "", "read_only": true}, {"key": "ehc-heights", "sgbd": "ehc_70", "address": "38", "job": "STATUS_ANALOGWERTE", "request": "21 C0", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '$21 ReadDataByLocalIdentifier $C0'", "what": "Air suspension: rear left and right ride height, battery and sensor supply voltage", "results": ["STAT_ANALOG_RL: mm", "STAT_ANALOG_RR: mm", "STAT_ANALOG_U_KL30: mV", "STAT_ANALOG_USENS1: mV", "STAT_ANALOG_USENS2: mV"], "tested_on": "", "read_only": true}, {"key": "ehc-filters", "sgbd": "ehc_70", "address": "38", "job": "STATUS_FILTERWERTE", "request": "21 C1", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier $C1'", "what": "Air suspension: filtered heights the levelling works from", "results": ["STAT_FASTFILTER_RL / _RR", "STAT_SLOWFILTER_RL / _RR", "STAT_A_QUER"], "tested_on": "", "read_only": true}, {"key": "ehc-controller", "sgbd": "ehc_70", "address": "38", "job": "STATUS_REGLERWERTE", "request": "21 C2", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier $C2'", "what": "Air suspension: what the levelling is doing now (mode, ignition, doors, speed, command per side)", "results": ["STAT_STATE_MODE", "STAT_STATE_CMD_LEFT", "STAT_STATE_CMD_RIGHT", "STAT_STATE_SPEED"], "tested_on": "", "read_only": true}, {"key": "ehc-plausibility", "sgbd": "ehc_70", "address": "38", "job": "STATUS_PLAUSIWERTE", "request": "21 C3", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier $C3'", "what": "Air suspension: how long it has been levelling, one-sided levelling time, height change per side", "results": ["STAT_PLAUS_CTRLACTIVITY_TIME: x30 ms", "STAT_PLAUS_CTRL1SIDE_TIME: x30 ms", "STAT_PLAUS_HL_DELTA: mm", "STAT_PLAUS_HR_DELTA: mm"], "tested_on": "", "read_only": true}, {"key": "ehc-leak", "sgbd": "ehc_70", "address": "38", "job": "GROBLECK_LESEN", "request": "22 10 01", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ReadDataByCommonIdentifier $1001 Grobleck'", "what": "Air suspension: big-leak record", "results": ["BYTE1", "BYTE2", "BYTE3"], "tested_on": "", "read_only": true}, {"key": "dme-cam-adaptation", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_NOCKENWELLE_ADAPTION", "request": "22 40 06", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224006'", "what": "VANOS: learned intake and exhaust cam stop positions", "results": ["STAT_VSEADP_WERT / STAT_VSEADP2_WERT (intake, banks 1/2)", "STAT_VSAADP_WERT / STAT_VSAADP2_WERT (exhaust, banks 1/2)"], "tested_on": "", "read_only": true}, {"key": "dme-idle-adjust", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_LL_ABGLEICH", "request": "22 5F F0", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x225FF0'", "what": "Idle speed offsets (normal, A/C, low battery, in gear)", "results": ["STAT_DNLLMV_WERT: -128..127 rpm", "STAT_DNSACMV_WERT: rpm", "STAT_DNSLBV_WERT: rpm", "STAT_DNFSACMV_WERT: rpm", "STAT_DNFSMV_WERT: rpm"], "tested_on": "", "read_only": true}, {"key": "vgsg-clutch", "sgbd": "vgsg70", "address": "19", "job": "STATUS_KUPPLUNG", "request": "21 01", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier LID01'", "what": "Transfer case: status and error flags", "results": ["STAT_ERR_INFO_DXC_WERT", "STAT_STATUS_INFO_DXC_WERT"], "tested_on": "", "read_only": true}, {"key": "vgsg-actuator", "sgbd": "vgsg70", "address": "19", "job": "STATUS_VG_AKTUATOR_POSITION", "request": "21 03", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier LID03'", "what": "Transfer case: actuator position", "results": ["STAT_AKTUATOR_POSITION_WERT"], "tested_on": "", "read_only": true}, {"key": "vgsg-oil-temp", "sgbd": "vgsg70", "address": "19", "job": "STATUS_VG_OEL_TEMP", "request": "21 06", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier LID06'", "what": "Transfer case: oil temperature", "results": ["STAT_OEL_TEMP_WERT"], "tested_on": "", "read_only": true}, {"key": "vgsg-clutch-load", "sgbd": "vgsg70", "address": "19", "job": "STATUS_T_BELASTUNG_KUPPLUNG", "request": "21 07", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier LID07'", "what": "Transfer case: clutch heat load", "results": ["STAT_THERMISCHE_BELASTUNG_KUPPLUNG_WERT"], "tested_on": "", "read_only": true}, {"key": "vgsg-clutch-wear", "sgbd": "vgsg70", "address": "19", "job": "STATUS_LT_LAMELLEN_INTEGRATOREN", "request": "21 1F", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier LID1F'", "what": "Transfer case: lifetime clutch plate wear counters", "results": ["STAT_LT_LAMELLE_1_WERT", "STAT_LT_LAMELLE_2_WERT", "STAT_LT_LAMELLE_3_WERT"], "tested_on": "", "read_only": true}, {"key": "vgsg-calibration", "sgbd": "vgsg70", "address": "19", "job": "STATUS_KALIBRIERUNG", "request": "21 21", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier LID21'", "what": "Transfer case: calibration status", "results": ["STAT_KALIB_INFO_WERT"], "tested_on": "", "read_only": true}, {"key": "cas-key-battery", "sgbd": "cas", "address": "40", "job": "STATUS_SCHLUESSEL_BATTERIEZUSTAND", "request": "21 22", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$21 ReadDataByLocalIdentifier LocalIdentifier $22' (1 byte)", "what": "Remote key battery state", "results": [], "tested_on": "", "read_only": true}];
+  // Demo car for the system screens: heights drift, bags move when pressed, the brake follows a slow cycle.
+  const demoCar = {left: 512, right: 509, t0: Date.now()};
+  function demoAct(key) {
+    const m = key.match(/^ehc-(deflate|inflate)-(left|right)$/);
+    if (m) demoCar[m[2]] += m[1] === "deflate" ? -38 : 34;
+    if (key === "ehc-hand-back") { demoCar.left = 512; demoCar.right = 509; }
+  }
+  function sysLive(sys) {
+    const j = () => Math.round((Math.random() - .5) * 3), hex = n => ((n & 0xFFFF) >>> 0).toString(16).toUpperCase().padStart(4, "0").replace(/(..)(..)/, "$1 $2");
+    const val = (v, unit) => ({value: v, unit});
+    if (sys === "air-suspension") {
+      const l = demoCar.left + j(), r = demoCar.right + j();
+      return {system: sys, values: {left: val(l, "mm"), right: val(r, "mm"), battery: val(12480 + j() * 10, "mV"), sensor_left: val(4990 + j(), "mV"), sensor_right: val(5002 + j(), "mV")},
+        raw: {heights: "61 C0 " + [l, r, 12480, 4990, 5002].map(hex).join(" ")}, errors: {}};
+    }
+    if (sys === "parking-brake") {
+      const ph = ((Date.now() - demoCar.t0) / 1000) % 16, f = ph < 3 ? -40 + j() * 8 : ph < 5 ? Math.round((ph - 3) / 2 * 2600) : ph < 11 ? 2600 + j() * 6 : ph < 12.5 ? Math.round(2600 * (12.5 - ph) / 1.5) : -40 + j() * 8;
+      const moving = (ph >= 3 && ph < 5) || (ph >= 11 && ph < 12.5);
+      return {system: sys, values: {force: val(f, "N"), sensor_mv: val(1200 + Math.round(f / 3), "mV"), sensor_force: val(f, "N"), motor_current: val(moving ? 6.8 + j() / 3 : 0, "A"),
+        button: val(ph >= 3 && ph < 5 ? "pulled" : ph >= 11 && ph < 12.5 ? "pressed" : "neutral", ""), reached: val(2612, "N"), last_apply: val(2598, "N"), last_release: val(-35, "N"), applies: val(18342, ""), emergency_releases: val(0, ""),
+        s1_mv: val(ph >= 3 && ph < 5 ? 4980 : 12, "mV"), s2_mv: val(0, "mV"), s3_mv: val(ph >= 11 && ph < 12.5 ? 4975 : 8, "mV"), s4_mv: val(5010, "mV"), s2_master_mv: val(0, "mV"),
+        s1_state: val(ph >= 3 && ph < 5 ? "closed" : "open", ""), s2_state: val("short to ground", ""), s3_state: val(ph >= 11 && ph < 12.5 ? "closed" : "open", ""), s4_state: val("broken wire or short to battery", ""),
+        kl30e: val(12460, "mV"), kl30p: val(12450, "mV"), kl15: val(12380, "mV")},
+        raw: {force: "62 00 16 " + hex(f)}, errors: {}};
+    }
+    if (sys === "battery") {
+      const mins = (Date.now() - demoCar.t0) / 60000, v = Math.round((12.32 - mins * 0.012 + (Math.random() - .5) * 0.01) * 1000) / 1000;
+      return {system: sys, values: {volts: val(v, "V"), rpm: val(0, "rpm")}, raw: {volts: "41 42 " + hex(Math.round(v * 1000)), ibs: "62 40 2B 4F 0C 1E FF 3A", alternator: "62 40 2C 00 00 8C 00"}, errors: {}};
+    }
+    if (sys === "windows") return {system: sys, values: {}, raw: {"window-status": "70 0A 01 00 37 00 04 08 01 08 09 23 FB 11 F9 00 00 00 00 04 3B 04 3B"}, errors: {}};
+    return {system: sys, values: {}, raw: {}, errors: {}};
+  }
   let share = {on: false, pin: "", urls: []};
   let reports = [], notes = {};
   const summary = r => { const f = r.modules.reduce((a, m) => a + (m.faults || []).length, 0) + ((r.obd && r.obd.faults) || []).length;
@@ -778,26 +1020,305 @@ async function keyFromLink() {
 // --- service functions -------------------------------------------------
 const SVC_GROUPS = {service: "Service", component: "Component tests", adaptation: "Adaptations", coding: "Coding"};
 const SVC_RISK = {low: "Low risk", medium: "Medium risk", high: "High risk"};
-let svcList = [], svcCurrent = null;
+const ICON = {
+  "air-suspension": '<path d="M5 20h14M7 20v-3c0-2 2-2 2-4s-2-2-2-4 2-2 2-4M17 20v-3c0-2-2-2-2-4s2-2 2-4-2-2-2-4M4 4h16"/>',
+  "parking-brake": '<circle cx="12" cy="12" r="8"/><path d="M10 16V8h2.5a2.5 2.5 0 0 1 0 5H10"/><path d="M3 7a10 10 0 0 0 0 10M21 7a10 10 0 0 1 0 10"/>',
+  "windows": '<path d="M4 19V9l6-5h10v15z"/><path d="M4 12h16"/>',
+  "battery": '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V5h3v2M14 7V5h3v2M7 13h3M15.5 11.5v3M14 13h3"/>',
+  "backup": '<path d="M4 7h16v13H4zM4 7l2-3h12l2 3M12 10v6M9 13l3 3 3-3"/>',
+  "readings": '<path d="M5 5h14M5 10h14M5 15h9M5 20h6"/><circle cx="18" cy="18" r="2.5"/>',
+  "more": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+};
+const SYSTEMS = [
+  {key: "air-suspension", title: "Air suspension", blurb: "Rear ride heights live, with min and max. Let each bag down or pump it up.", live: true},
+  {key: "parking-brake", title: "Parking brake", blurb: "Live cable force, motor current and switch. Release fully for work.", live: true},
+  {key: "battery", title: "Battery and charging", blurb: "Live voltage, charging check, and a drain test to find what flattens the battery.", live: true},
+  {key: "windows", title: "Windows", blurb: "Move the front windows a second at a time.", live: true},
+  {key: "backup", title: "Back up the car", blurb: "Save every module's identity and coding to a file. Read-only."},
+  {key: "readings", title: "Module readings", blurb: "Battery history, transfer case, VANOS, key battery and more. Read-only."},
+  {key: "more", title: "Service, adaptations and coding", blurb: "Clear faults now. Resets, adaptations and coding as they're proven."},
+];
+let sysN = 0, sysCache = {};
+let svcList = [], svcCurrent = null, sysOpen = (() => { try { return sessionStorage.getItem("sys"); } catch (e) { return null; } })(), sysTimer = null, sysPaused = false, sysBusy = false, sysStats = {}, sysLast = null;
+const fmt = (v, d = 0) => v == null || Number.isNaN(v) ? "–" : (typeof v === "number" ? v.toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d}) : String(v));
 async function loadService() {
   try { svcList = (await api("/api/service")).functions; }
   catch (e) {  // engines without service functions yet (older Android builds) just don't show the tab
     if (/not found/i.test(e.message)) { document.querySelector('nav button[data-tab="service"]').hidden = true; return; }
-    $("#svcGroups").innerHTML = `<div class="bad">${esc(e.message)}</div>`; return; }
-  $("#svcGroups").innerHTML = Object.entries(SVC_GROUPS).map(([g, name]) => `<div class="card"><h2>${name}</h2>` +
-    svcList.filter(f => f.group === g).map(f => `<div class="svc"><div>
-      <b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span>
-      
-      <p>${esc(f.summary)}</p></div>
-      <button class="btn" data-svc="${f.key}" ${f.status !== "ready" ? "disabled" : ""}>${f.status !== "ready" ? "Coming soon" : "Start…"}</button></div>`).join("") + `</div>`).join("");
-  document.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => openService(b.dataset.svc));
-  loadReadings();
+    svcList = []; }
+  renderTiles(); renderMore(); loadReadings();
+  document.querySelectorAll("[data-run]").forEach(b => {
+    const f = svcList.find(x => x.key === b.dataset.run);
+    b.disabled = !(f && (f.runnable ?? f.status === "ready"));
+    b.title = f ? f.summary : "";
+    b.onclick = () => openService(b.dataset.run);
+  });
+  if (sysOpen) openSystem(sysOpen);
+}
+function renderTiles() {
+  $("#svcTiles").innerHTML = SYSTEMS.map((s, i) => {
+    const fs = svcList.filter(f => f.system === s.key), n = fs.filter(f => f.runnable ?? f.status === "ready").length;
+    const st = s.key === "more" ? `${svcList.filter(f => !f.system && (f.runnable ?? f.status === "ready")).length} ready · ${svcList.filter(f => !f.system && !(f.runnable ?? f.status === "ready")).length} coming`
+      : s.live ? `<i class="dot ok"></i> Live values${n ? ` · ${n} control${n === 1 ? "" : "s"}` : ""}` : `<i class="dot ok"></i> Read-only`;
+    return `<button class="tile" style="--i:${i}" data-sys="${s.key}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[s.key]}</svg>
+      <b>${esc(s.title)}</b><p>${esc(s.blurb)}</p><span class="st">${st}</span></button>`; }).join("");
+  document.querySelectorAll("[data-sys]").forEach(b => b.onclick = () => openSystem(b.dataset.sys));
+}
+function svcRow(f) {
+  const can = f.runnable ?? f.status === "ready";
+  return `<div class="svc"><div><b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span><p>${esc(f.summary)}</p></div>
+    ${can ? `<button class="btn" data-svc="${f.key}">Start…</button>` : `<span class="soonpill">Coming later</span>`}</div>`;
+}
+function renderMore() {
+  $("#svcGroups").innerHTML = Object.entries(SVC_GROUPS).map(([g, name]) => {
+    const fs = svcList.filter(f => f.group === g && !f.system);
+    return fs.length ? `<div class="card"><h2>${name}</h2>${fs.map(svcRow).join("")}</div>` : ""; }).join("");
+  document.querySelectorAll("#svcGroups [data-svc]").forEach(b => b.onclick = () => openService(b.dataset.svc));
+}
+function openSystem(key) {
+  const s = SYSTEMS.find(x => x.key === key); if (!s) return;
+  sysOpen = key; try { sessionStorage.setItem("sys", key); } catch (e) {}
+  $("#svcHub").hidden = true; $("#svcPanel").hidden = false; $("#svcPanelTitle").textContent = s.title;
+  document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== key);
+  $("#sysFoot").hidden = !s.live || key === "windows"; $("#sysRaw").hidden = true;
+  $("#sysNote").textContent = key === "battery" ? "Voltage and engine speed are standard OBD values from the engine computer. The battery sensor's own answers are saved raw with each drain test."
+    : "Numbers are decoded from BMW's notes for your module. If one looks wrong, the raw bytes show what the car sent."; $("#sysRawBtn").textContent = "Show raw bytes";
+  const later = svcList.filter(f => f.system === key && !(f.runnable ?? f.status === "ready"));
+  $("#sysPlanned").innerHTML = later.length ? `<h3 class="subh">Coming later for this system</h3>` + later.map(svcRow).join("") : "";
+  stopSys(); sysPaused = false; sysN = 0; $("#sysPause").textContent = "Pause live";
+  if (s.live) sysTick();
+}
+function closeSystem() { stopSys(); sysOpen = null; try { sessionStorage.removeItem("sys"); } catch (e) {}
+  $("#svcPanel").hidden = true; $("#svcHub").hidden = false; }
+function stopSys() { clearTimeout(sysTimer); sysTimer = null; $("#sysLivePill").hidden = true; }
+$("#svcBack").onclick = closeSystem;
+$("#sysPause").onclick = () => { sysPaused = !sysPaused; $("#sysPause").textContent = sysPaused ? "Resume live" : "Pause live";
+  if (sysPaused) { stopSys(); $("#sysLivePill").hidden = false; $("#sysLivePill").className = "livepill"; $("#sysLivePill span").textContent = "Paused"; } else sysTick(); };
+$("#sysReset").onclick = () => { delete sysStats[sysOpen]; if (sysLast) paintSys(sysLast); };
+$("#sysRawBtn").onclick = () => { const r = $("#sysRaw"); r.hidden = !r.hidden; $("#sysRawBtn").textContent = r.hidden ? "Show raw bytes" : "Hide raw bytes"; };
+async function sysTick() {
+  const key = sysOpen; if (!key || sysPaused) return;
+  const pill = $("#sysLivePill");
+  try {
+    const full = sysN++ % 5 === 0 ? 1 : 0;  // slow values (counters, supply) every 5th read
+    const r = await api("/api/system-live?system=" + encodeURIComponent(key) + "&full=" + full);
+    const c = (sysCache[key] = sysCache[key] || {values: {}, raw: {}});
+    Object.assign(c.values, r.values); Object.assign(c.raw, r.raw);
+    r.values = Object.assign({}, c.values); r.raw = Object.assign({}, c.raw);
+    if (key !== sysOpen || sysPaused) return;
+    pill.hidden = false;
+    sysLast = r; paintSys(r);
+    const n = Object.keys(r.values).length;
+    pill.className = "livepill " + (n ? "on" : "err"); pill.querySelector("span").textContent = n ? "Live" : "No answer";
+  } catch (e) {
+    if (key !== sysOpen || sysPaused) return;
+    pill.hidden = false; pill.className = "livepill err"; pill.querySelector("span").textContent = /connect/i.test(e.message) ? "Not connected" : "No answer";
+    sysTimer = setTimeout(sysTick, 3000); return;
+  }
+  if (sysOpen === key && !sysPaused && document.querySelector('nav button[data-tab="service"]').classList.contains("active"))
+    sysTimer = setTimeout(sysTick, 800);
+}
+function stat(sys, name, v) {
+  if (typeof v !== "number") return {min: null, max: null};
+  const s = (sysStats[sys] = sysStats[sys] || {}), o = (s[name] = s[name] || {min: v, max: v});
+  o.min = Math.min(o.min, v); o.max = Math.max(o.max, v); return o;
+}
+function paintSys(r) {
+  const sys = r.system, v = name => r.values[name] ? r.values[name].value : null;
+  const root = document.querySelector(`[data-panel="${sys}"]`); if (!root) return;
+  const vals = {};
+  for (const name in r.values) vals[name] = v(name);
+  if (sys === "air-suspension") {
+    if (vals.left != null && vals.right != null) vals.diff = vals.left - vals.right;
+    if (vals.battery != null) vals.battery = vals.battery / 1000;
+  }
+  for (const name in vals) stat(sys, name, vals[name]);
+  root.querySelectorAll(".meter").forEach(m => paintMeter(m, sys, m.dataset.m, vals[m.dataset.m]));
+  root.querySelectorAll(".mini").forEach(m => {
+    const name = m.dataset.m, val = vals[name];
+    m.querySelector("b").textContent = typeof val === "string" ? val.charAt(0).toUpperCase() + val.slice(1)
+      : fmt(val, name === "battery" || name === "motor_current" ? 1 : 0);
+    const em = m.querySelector("em"); const st = (sysStats[sys] || {})[name];
+    if (em && st) em.textContent = `max ${fmt(st.max, 1)}`;
+  });
+  if (sys === "parking-brake") {
+    $("#swRows").innerHTML = [1, 2, 3, 4].map(i => { const st = vals["s" + i + "_state"], mv = vals["s" + i + "_mv"];
+      const cls = st == null ? "" : /short|broken/.test(st) ? "bad" : "ok";
+      return `<div class="swrow"><b>Contact S${i}</b><span class="mono">${fmt(mv)} mV</span><span class="${cls}">${esc(st ?? "–")}</span></div>`; }).join("");
+    $("#swSupply").textContent = ["kl30e", "kl30p", "kl15"].map((k, i) => `${["Battery feed 1", "Battery feed 2", "Ignition"][i]} ${vals[k] == null ? "–" : fmt(vals[k] / 1000, 1)} V`).join(" · ");
+  }
+  if (sys === "battery") paintBattery(vals, r.raw);
+  if (sys === "windows") $("#winRaw").textContent = r.raw["window-status"] || Object.values(r.errors)[0] || "–";
+  $("#sysRaw").textContent = Object.entries(r.raw).map(([k, b]) => `${k}: ${b}`).join("\n") +
+    (Object.keys(r.errors).length ? "\n" + Object.entries(r.errors).map(([k, e]) => `${k}: ${e}`).join("\n") : "");
+  if (!$("#svcLive").hidden && svcCurrent && svcCurrent.system === sys) $("#svcLive").textContent = liveLine(sys, vals);
+}
+// --- battery and charging -------------------------------------------------
+const batHist = [];  // {t, v, rpm}
+const OCV = {agm: [[11.9, 0], [12.1, 25], [12.35, 50], [12.6, 75], [12.85, 100]],
+             efb: [[11.8, 0], [12.05, 25], [12.3, 50], [12.5, 75], [12.75, 100]],
+             wet: [[11.8, 0], [12.0, 25], [12.2, 50], [12.4, 75], [12.65, 100]]};
+const batPrefs = (() => { try { return JSON.parse(localStorage.getItem("battery") || "{}"); } catch (e) { return {}; } })();
+if (batPrefs.type) $("#batType").value = batPrefs.type; if (batPrefs.ah) $("#batAh").value = batPrefs.ah;
+["#batType", "#batAh"].forEach(id => $(id).onchange = () => { try { localStorage.setItem("battery", JSON.stringify({type: $("#batType").value, ah: $("#batAh").value})); } catch (e) {} });
+function socFromRest(v) {
+  const t = OCV[$("#batType").value] || OCV.agm;
+  if (v <= t[0][0]) return 0; if (v >= t[t.length - 1][0]) return 100;
+  for (let i = 1; i < t.length; i++) if (v <= t[i][0]) return Math.round(t[i - 1][1] + (v - t[i - 1][0]) / (t[i][0] - t[i - 1][0]) * (t[i][1] - t[i - 1][1]));
+}
+function slope(pts) {  // volts per minute, least squares
+  if (pts.length < 5) return null;
+  const n = pts.length, mx = pts.reduce((a, p) => a + p.t, 0) / n, my = pts.reduce((a, p) => a + p.v, 0) / n;
+  let num = 0, den = 0; for (const p of pts) { num += (p.t - mx) * (p.v - my); den += (p.t - mx) ** 2; }
+  return den ? num / den * 60000 : null;
+}
+function batVerdict(v, rpm) {
+  if (v == null) return ["", "No voltage yet", "Turn the ignition on. The engine computer reports the voltage."];
+  const running = rpm != null && rpm > 400;
+  if (running) {
+    if (v >= 15.0) return ["bad", "Overcharging", "Above 15 V with the engine running. The alternator's regulator may be faulty; this damages AGM batteries."];
+    if (v >= 13.6) return ["ok", "Charging", "The alternator is charging the battery normally."];
+    if (v >= 12.7) return ["warn", "Light charging", "BMW's intelligent alternator control holds about 12.7 to 13.5 V when it thinks the battery is full. If the battery is actually low, it's being undercharged: check its registration and type."];
+    return ["bad", "Not charging", "Below 12.7 V with the engine running: the alternator isn't charging. Check the alternator, its fuse and the battery cable."];
+  }
+  const soc = socFromRest(v);
+  if (v < 12.0) return ["bad", "Very low", `About ${soc}% if this were a rested reading. With the ignition on the car draws 10 to 20 A, so it reads lower than at rest, but below 12 V a start is unlikely.`];
+  if (v < 12.4) return ["warn", "Low", `About ${soc}% charged (rested-voltage estimate). Charge it fully before testing.`];
+  return ["ok", "Engine off", `About ${soc}% charged (rested-voltage estimate). Readings with the ignition on run a little low because the car is drawing current.`];
+}
+function paintBattery(vals, raw) {
+  const v = vals.volts, rpm = vals.rpm, now = Date.now();
+  if (v != null) { batHist.push({t: now, v, rpm}); while (batHist.length && now - batHist[0].t > 600000) batHist.shift(); }
+  const [cls, head, text] = batVerdict(v, rpm);
+  const st = $("#batState"); st.className = "batstate " + cls;
+  st.querySelector(".bs-k").textContent = rpm != null && rpm > 400 ? `Engine running · ${fmt(rpm)} rpm` : "Engine off";
+  st.querySelector(".bs-v").textContent = head; st.querySelector("p").textContent = text;
+  const s2 = slope(batHist.filter(p => now - p.t < 120000));
+  $("#batRate").textContent = s2 == null ? "" : `Trend over 2 min: ${s2 >= 0 ? "+" : ""}${s2.toFixed(3)} V/min`;
+  drawBattery(); drainSample(v, raw);
+}
+function drawBattery() {
+  const c = $("#batCanvas"); if (!c || c.offsetParent === null) return;
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--muted").trim(), line = css.getPropertyValue("--line").trim(), acc = css.getPropertyValue("--accent").trim();
+  const vs = batHist.map(p => p.v), lo = Math.min(11.6, ...vs) - 0.1, hi = Math.max(14.8, ...vs) + 0.1, now = Date.now(), L = 38;
+  const y = v => h - 18 - (v - lo) / (hi - lo) * (h - 26), x = t => L + (1 - (now - t) / 600000) * (w - L - 6);
+  g.font = "11px ui-monospace, Menlo, monospace"; g.fillStyle = ink; g.strokeStyle = line; g.lineWidth = 1;
+  for (const [v, lab] of [[12.0, "12.0"], [12.6, "12.6"], [13.6, "13.6"], [14.8, "14.8"]]) {
+    g.beginPath(); g.setLineDash([3, 4]); g.moveTo(L, y(v)); g.lineTo(w - 6, y(v)); g.stroke(); g.setLineDash([]); g.fillText(lab, 2, y(v) + 4); }
+  g.fillText("−10 min", L, h - 3); g.fillText("now", w - 30, h - 3);
+  if (batHist.length < 2) return;
+  g.strokeStyle = acc; g.lineWidth = 2; g.beginPath();
+  batHist.forEach((p, i) => i ? g.lineTo(x(p.t), y(p.v)) : g.moveTo(x(p.t), y(p.v))); g.stroke();
+}
+addEventListener("resize", drawBattery);
+
+const DRAIN = [
+  {key: "base", title: "Baseline", text: "Ignition on, engine off. Head unit, lights, blower and heated seats off. Doors closed.", secs: 120},
+  {key: "on", title: "Head unit on", text: "Turn the XTRONS on and use it as you normally do: screen on, music playing at your usual volume.", secs: 300},
+  {key: "off", title: "Head unit off", text: "Turn the XTRONS off again, as you would when leaving the car.", secs: 120},
+];
+let drain = null;
+function renderDrain() {
+  const cur = drain ? drain.phase : -1, left = drain ? Math.max(0, Math.ceil((drain.until - Date.now()) / 1000)) : 0;
+  $("#drainSteps").innerHTML = DRAIN.map((p, i) => `<div class="dstep ${i < cur || (drain && drain.done) ? "done" : i === cur ? "run" : ""}"><i class="dot">${i < cur || (drain && drain.done) ? "✓" : i + 1}</i>
+    <div><b>${p.title}</b><span>${p.text}</span></div><span class="tm">${i === cur && !drain.done ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : `${p.secs / 60} min`}</span></div>`).join("");
+  $("#drainGo").hidden = !!(drain && !drain.done); $("#drainStop").hidden = !(drain && !drain.done);
+  $("#drainGo").textContent = drain && drain.done ? "Run it again" : "Start the test";
+}
+$("#drainGo").onclick = () => { drain = {phase: 0, until: Date.now() + DRAIN[0].secs * 1000, samples: [], raw: [], started: new Date().toISOString(), done: false};
+  $("#drainResult").innerHTML = ""; renderDrain(); toast(DRAIN[0].text); };
+$("#drainStop").onclick = () => { drain = null; renderDrain(); };
+function drainSample(v, raw) {
+  if (!drain || drain.done) return;
+  const now = Date.now();
+  if (v != null) drain.samples.push({t: now, v, phase: DRAIN[drain.phase].key});
+  if (raw && raw.ibs && (!drain.raw.length || now - drain.raw[drain.raw.length - 1].t > 5000)) drain.raw.push({t: now, phase: DRAIN[drain.phase].key, ibs: raw.ibs, alternator: raw.alternator});
+  if (now >= drain.until) {
+    if (drain.phase < DRAIN.length - 1) { drain.phase++; drain.until = now + DRAIN[drain.phase].secs * 1000; toast("Next: " + DRAIN[drain.phase].text); }
+    else { drain.done = true; finishDrain(); }
+  }
+  renderDrain();
+}
+async function finishDrain() {
+  const ph = DRAIN.map(p => { const pts = drain.samples.filter(s => s.phase === p.key).map(s => ({t: s.t, v: s.v}));
+    return {key: p.key, title: p.title, n: pts.length, start: pts[0]?.v, end: pts[pts.length - 1]?.v,
+      avg: pts.length ? pts.reduce((a, b) => a + b.v, 0) / pts.length : null, slope: slope(pts)}; });
+  const [b, on, off] = ph, out = [];
+  if (b.n < 5 || on.n < 5) out.push("Not enough readings to judge. Keep this screen open for the whole test and make sure the car answers.");
+  else {
+    const extra = on.slope - b.slope;
+    if (b.start < 12.2) out.push(`The battery was already low before the head unit went on (${b.start.toFixed(2)} V, roughly ${socFromRest(b.start)}% or less). A charged battery copes with a head unit for hours, so the battery itself or its charging is the main problem.`);
+    if (extra < -0.01) out.push(`With the head unit on, the voltage fell ${Math.abs(extra).toFixed(3)} V/min faster than without it. That's a heavy draw for a head unit; check its amplifier settings and that it isn't powering anything else.`);
+    else out.push(`The head unit adds little drain on its own (${extra >= 0 ? "no" : Math.abs(extra).toFixed(3) + " V/min"} faster fall than the baseline).`);
+    if (on.slope < 0) { const mins = (on.end - 11.9) / -on.slope; if (mins > 0 && mins < 240) out.push(`At the head-unit rate, the battery reaches about 11.9 V, where starting gets doubtful, in roughly ${Math.round(mins)} minutes.`); }
+    if (off.n >= 5 && off.slope < on.slope * 0.7 && off.slope < -0.01) out.push("The voltage kept falling after the head unit was switched off. Something it powers, or the way it's wired, is still drawing current.");
+    else if (off.n >= 5 && off.slope > -0.005) out.push("The voltage settled once the head unit was off, so it isn't drawing anything when switched off.");
+  }
+  const rows = ph.map(p => `<tr><td>${p.title}</td><td class="mono">${p.start?.toFixed(2) ?? "–"} → ${p.end?.toFixed(2) ?? "–"} V</td><td class="mono">${p.slope == null ? "–" : (Math.abs(p.slope) < 0.0005 ? "±0.000" : (p.slope > 0 ? "+" : "") + p.slope.toFixed(3)) + " V/min"}</td></tr>`).join("");
+  let saved = "";
+  try { const r = await api("/api/battery/save", {test: {started: drain.started, battery: {type: $("#batType").value, ah: $("#batAh").value}, phases: ph, samples: drain.samples, raw: drain.raw, verdict: out}});
+    saved = `<p class="hint">Saved with every reading and the battery sensor's raw answers: <span class="mono">${esc(r.path)}</span></p>`; } catch (e) { saved = `<p class="hint">Not saved: ${esc(e.message)}</p>`; }
+  $("#drainResult").innerHTML = `<div class="dres"><table><tr><th>Step</th><th>Voltage</th><th>Trend</th></tr>${rows}</table><ul class="verdict">${out.map(t => `<li>${esc(t)}</li>`).join("")}</ul>${saved}</div>`;
+}
+renderDrain();
+$("#batMem").onclick = async () => {
+  const keys = ["dme-battery-pm1", "dme-battery-pm2", "dme-battery-bze", "dme-ibs", "dme-ubatt"], out = $("#batMemOut"); out.textContent = "Reading…";
+  const lines = [];
+  for (const k of keys) { try { const r = await api("/api/readings/read", {key: k}); lines.push(`${r.what || k}: ${r.ok ? r.reply : "no answer (" + r.error + ")"}`); } catch (e) { lines.push(`${k}: ${e.message}`); } out.textContent = lines.join("\n"); }
+  out.textContent = lines.join("\n") + "\n\nSaved in ~/Wrenchlight/captures. Send me that folder and I'll decode it.";
+};
+const EMF_FAULTS = {"600C": "Switch signal implausible", "6019": "Switch: apply contact fault", "6020": "Switch: release contact fault",
+  "6011": "Motor circuit fault", "6012": "Force sensor fault", "6031": "Brake moved by hand (emergency release)", "6032": "Force not reached",
+  "6034": "Motor took too long (sticking or weak)", "6044": "Power supply (terminal 30) fault", "6023": "Power supply fault",
+  "601E": "No apply/release request from DSC on the bus", "6040": "DSC reports a fault", "6022": "Wheel speed signal fault"};
+$("#emfFaults").onclick = async () => {
+  const el = $("#emfFaultList"); el.innerHTML = `<div class="empty">Reading…</div>`;
+  try { const fs = (await api("/api/faults?addr=2A")).faults;
+    el.innerHTML = fs.length ? fs.map(f => `<div class="swrow frow"><b class="code">${esc(f.code)}</b><span>${esc(EMF_FAULTS[f.code] || f.description || "No description yet")}</span><span class="hint">${esc((f.flags || []).join(", "))}</span></div>`).join("")
+      + `<p class="hint">To clear them, use the Fault codes tab.</p>` : `<p class="ok">No faults stored.</p>`;
+  } catch (e) { el.innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+};
+function liveLine(sys, vals) {
+  if (sys === "air-suspension") return `Live: left ${fmt(vals.left)} mm · right ${fmt(vals.right)} mm`;
+  if (sys === "parking-brake") return `Live: force ${fmt(vals.force)} N · motor ${fmt(vals.motor_current, 1)} A · switch ${vals.button ?? "–"}`;
+  return "";
+}
+function paintMeter(m, sys, name, val) {
+  const st = (sysStats[sys] || {})[name], b = m.querySelector(".mv b");
+  m.classList.toggle("stale", val == null);
+  tween(b, val, name === "volts" ? 2 : 0);
+  const dd = name === "volts" ? 2 : 0;
+  m.querySelector(".mn").textContent = st ? fmt(st.min, dd) : "–"; m.querySelector(".mx").textContent = st ? fmt(st.max, dd) : "–";
+  if (val == null || !st) return;
+  let lo = Math.min(st.min, sys === "parking-brake" ? 0 : st.min), hi = Math.max(st.max, lo + 1);
+  const pad = Math.max((hi - lo) * 0.15, sys === "parking-brake" ? 200 : sys === "battery" ? 0.3 : 10); lo -= pad; hi += pad;
+  const pct = x => ((x - lo) / (hi - lo) * 100).toFixed(2) + "%";
+  const sp = m.querySelector(".span"), now = m.querySelector(".now"), z = m.querySelector(".zero");
+  sp.style.left = pct(st.min); sp.style.width = ((st.max - st.min) / (hi - lo) * 100).toFixed(2) + "%";
+  now.style.left = pct(val); now.style.opacity = 1;
+  if (z) { z.style.left = pct(0); z.style.opacity = .7; }
+}
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function tween(el, to, d = 0) {  // live values ease to their new number instead of jumping (brand motion rule)
+  if (to == null || typeof to !== "number") { el.textContent = to == null ? "–" : String(to); el._v = null; return; }
+  const from = el._v; el._v = to;
+  if (from == null || reduceMotion || from === to) { el.textContent = fmt(to, d); return; }
+  const t0 = performance.now(), dur = 360;
+  const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    if (el._v !== to) return; el.textContent = fmt(from + (to - from) * e, d); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
 }
 let rdList = [];
 async function loadReadings() {
   try { rdList = (await api("/api/readings")).readings; } catch (e) { return; }
+  const order = [...new Set(rdList.map(r => r.sgbd))];
+  rdList.sort((a, b) => order.indexOf(a.sgbd) - order.indexOf(b.sgbd));
   $("#rdCard").hidden = !rdList.length;
-  $("#rdList").innerHTML = rdList.map(r => `<div class="svc"><div>
+  const SYS = {n62_tue2: "Engine (DME)", emf_70: "Parking brake (EMF)", ehc_70: "Air suspension (EHC)", vgsg70: "Transfer case (xDrive)", cas: "Keys (CAS)"};
+  $("#rdList").innerHTML = rdList.map((r, i) => (i === 0 || rdList[i - 1].sgbd !== r.sgbd ? `<h3 class="rd-sys">${esc(SYS[r.sgbd] || r.sgbd)}</h3>` : "") + `<div class="svc"><div>
       <b>${esc(r.what)}</b> <span class="hint">${esc(r.sgbd)} · 0x${r.address} · <code>${esc(r.request)}</code></span>
       <p class="mono" id="rd-${r.key}"></p></div>
       <button class="btn" data-rd="${r.key}">Read</button></div>`).join("");
@@ -809,12 +1330,26 @@ async function readOne(key) {
     el.textContent = r.ok ? "Answer: " + r.reply + (r.data ? "  (data " + r.data + ")" : "") : "No reading: " + r.error;
   } catch (e) { el.textContent = e.message; }
 }
+$("#bkGo").onclick = async () => {
+  $("#bkGo").disabled = true; $("#bkResult").innerHTML = `<div class="empty">Reading every module…</div>`;
+  try { const r = await api("/api/backup", {});
+    $("#bkResult").innerHTML = (r.complete
+        ? `<p class="ok">Complete: saved all ${r.modules} modules, ${r.coding_blocks} coding blocks.</p>`
+        : `<p class="bad">Partial backup: ${r.modules - r.missing.length} of ${r.found} modules saved in full. ${esc(r.problem || "")} Missing or incomplete: ${esc(r.missing.join(", "))}. Run it again to fill the gaps.</p>`) +
+      (r.reconnects ? `<p class="hint">The adapter dropped the connection ${r.reconnects} time(s); Wrenchlight reconnected by itself.</p>` : "") +
+      `<p class="hint mono">${esc(r.path)}</p>` +
+      r.summary.map(m => `<div class="hint">${m.complete ? "✓" : "✕"} ${esc(m.module)}: ${m.coding_blocks} coding blocks, ${m.readings} readings</div>`).join("");
+  } catch (e) { $("#bkResult").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+  $("#bkGo").disabled = false;
+};
 $("#rdAll").onclick = async () => { for (const r of rdList) await readOne(r.key); };
 async function openService(key) {
   const f = svcList.find(x => x.key === key); svcCurrent = f;
   $("#svcTitle").textContent = f.title; $("#svcSummary").textContent = f.summary;
   $("#svcModule").textContent = "Checking the car…"; $("#svcBefore").innerHTML = ""; $("#svcResult").innerHTML = "";
-  $("#svcGo").disabled = true; $("#svcGo").hidden = false; $("#svcCancel").textContent = "Cancel"; $("#svcDlg").showModal();
+  $("#svcGo").disabled = true; $("#svcGo").hidden = false; $("#svcCancel").textContent = "Cancel";
+  $("#svcLive").hidden = !(f.system && sysOpen === f.system && liveLine(f.system, {}));
+  $("#svcLive").textContent = "Live: waiting for the module…"; $("#svcDlg").showModal();
   let chk;
   try { chk = await api("/api/service/check", {key}); } catch (e) { $("#svcModule").textContent = e.message; return; }
   if (!chk.ok || !chk.runnable) { $("#svcModule").textContent = chk.message; return; }
@@ -831,7 +1366,8 @@ $("#svcGo").onclick = async () => {
   try {
     const r = await api("/api/service/run", {key: f.key, confirm: f.key});
     $("#svcResult").innerHTML = `<p class="${r.ok ? "ok" : "bad"}">${r.ok ? "Done." : "Not everything worked."}</p>` +
-      r.results.map(x => `<div>${x.ok ? "✓" : "✕"} ${esc(x.module)}${x.error ? ": " + esc(x.error) : ""}</div>`).join("") +
+      r.results.map(x => `<div>${x.ok ? "✓" : "✕"} ${esc(x.module)}${x.error ? ": " + esc(x.error) : ""}${x.answer ? ` <span class="mono hint">${esc(x.answer)}</span>` : ""}</div>`).join("") +
+      (r.after || []).map(a => `<div class="hint">After: <span class="mono">${esc(a.request)} → ${esc(a.answer || a.error)}</span></div>`).join("") +
       `<p class="hint">Backup saved: ${esc(r.backup)}</p>`;
   } catch (e) { $("#svcResult").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
   $("#svcGo").hidden = true; $("#svcCancel").textContent = "Close";
