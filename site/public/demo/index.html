@@ -249,6 +249,26 @@ html.native .tile { background: color-mix(in srgb, var(--panel) 82%, transparent
 .swrow { display: grid; grid-template-columns: 110px 90px 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .swrow:first-child { border-top: 0; }
 .swrow.frow { grid-template-columns: 70px 1fr auto; }
+.bathero { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin-bottom: 12px; }
+.bathero .meter { margin: 0; }
+.batstate { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.batstate .bs-k { font-size: 13px; color: var(--muted); }
+.batstate .bs-v { font: 700 22px/1.25 system-ui, sans-serif; margin: 4px 0 6px; }
+.batstate.ok .bs-v { color: var(--ok); } .batstate.warn .bs-v { color: var(--warn); } .batstate.bad .bs-v { color: var(--bad); }
+.batstate p { margin: 0; }
+.batchart, #drainCard { margin-bottom: 14px; }
+#batCanvas { width: 100%; height: 170px; display: block; }
+.dstep { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.dstep:first-child { border-top: 0; }
+.dstep .dot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--mono); border: 1px solid var(--line); background: var(--bg); }
+.dstep.run .dot { border-color: var(--accent); color: var(--accent); } .dstep.done .dot { background: var(--ok); border-color: var(--ok); color: #fff; }
+.dstep b { display: block; font-size: 14px; } .dstep span { color: var(--muted); font-size: 13px; }
+.dstep .tm { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.dstep.run .tm { color: var(--accent); }
+.dres { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.dres table td { font-variant-numeric: tabular-nums; }
+.dres .verdict { margin: 10px 0 0; padding-left: 18px; } .dres .verdict li { margin: 4px 0; }
+@media (max-width: 760px) { .bathero { grid-template-columns: 1fr; } }
 .subh { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; }
 .howto { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
 .ctrlgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -497,6 +517,29 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
         </div>
       </div>
 
+      <div data-panel="battery" hidden>
+        <div class="bathero">
+          <div class="meter big" data-m="volts"><div class="mh">Battery voltage <span class="hint" id="batSrc">(engine computer, standard OBD)</span></div><div class="mv"><b>–</b><small>V</small></div>
+            <div class="track"><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
+          <div class="batstate" id="batState"><div class="bs-k">Waiting for the car…</div><div class="bs-v"></div><p class="hint"></p></div>
+        </div>
+        <div class="ctrl batchart"><div class="row" style="justify-content:space-between;align-items:center"><h3>Last 10 minutes</h3><span class="hint" id="batRate"></span></div>
+          <canvas id="batCanvas" height="170"></canvas></div>
+        <div class="ctrl" id="drainCard"><h3>Drain test: is it the head unit?</h3>
+          <p>Ignition on, engine off. Wrenchlight watches the voltage while you follow three steps, then tells you what it found. Takes about 9 minutes; keep this screen open.</p>
+          <div id="drainSteps"></div>
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="drainGo">Start the test</button><button class="btn" id="drainStop" hidden>Stop</button></div>
+          <div id="drainResult"></div></div>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Your battery</h3><p>From its label. Used to judge charge and to check the car has it registered right.</p>
+            <div class="row"><div><label>Type</label><select id="batType"><option value="agm">AGM</option><option value="efb">EFB</option><option value="wet">Standard (flooded)</option></select></div>
+              <div><label>Capacity</label><select id="batAh"><option>70</option><option>80</option><option selected>90</option><option>95</option><option>105</option></select></div></div>
+            <p class="hint" style="margin:10px 0 0">The X5 4.8i came with a 90 Ah AGM. If yours is AGM but the car was told "standard", or the capacity differs, the alternator charges it to the wrong voltage and it slowly runs flat.</p></div>
+          <div class="ctrl"><h3>Battery memory in the engine computer</h3><p>Registered capacity, health, charge history, the last five battery changes and the overnight drain history. Read and saved as raw bytes; I decode them from your first capture.</p>
+            <div class="row"><button class="btn" id="batMem">Read and save</button></div><div id="batMemOut" class="mono hint" style="margin-top:8px;white-space:pre-wrap"></div></div>
+        </div>
+        <div class="explain"><b>Why a car goes flat after 10 to 20 minutes of radio</b><br>A healthy, charged 90 Ah battery runs a head unit for hours. If it dies in minutes, the battery was already low or has lost capacity. On an E70 the usual causes are: a new battery that was never registered or is coded as the wrong type, so it's never charged fully; a battery that has aged; or a head unit wired to permanent power that keeps the car's network awake overnight. The drain test and the battery memory tell these apart.</div>
+      </div>
       <div data-panel="windows" hidden>
         <div class="explain">Moves a front window for one second at a time, with anti-trap on. Driver's side is proven on your car; the passenger's side uses the same BMW command.</div>
         <div class="ctrlgrid">
@@ -658,6 +701,7 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
     if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
     if (p === "/api/service") return ok({functions: SERVICE.map(f => Object.assign({}, f, {runnable: f.status === "ready" || f.status === "trial"}))});
     if (p === "/api/readings") return ok({readings: READINGS});
+    if (p === "/api/battery/save") return ok({path: "~/Wrenchlight/battery-tests/drain-test-demo.json", samples: (b.test.samples || []).length});
     if (p === "/api/backup") { const mods = Object.keys(ecus).map(a => ({module: (MODS[a] || ["?"])[0] + " (0x" + (+a).toString(16).toUpperCase().padStart(2, "0") + ")", coding_blocks: 0, readings: 0, complete: true}));
       return ok({path: "~/Wrenchlight/car-backups/car-backup-demo.json", modules: mods.length, found: mods.length, complete: true, problem: "", reconnects: 0, missing: [], coding_blocks: 0, summary: mods}); }
     if (p === "/api/reports") return ok({reports: reports.map(summary)});
@@ -753,6 +797,10 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
         s1_state: val(ph >= 3 && ph < 5 ? "closed" : "open", ""), s2_state: val("short to ground", ""), s3_state: val(ph >= 11 && ph < 12.5 ? "closed" : "open", ""), s4_state: val("broken wire or short to battery", ""),
         kl30e: val(12460, "mV"), kl30p: val(12450, "mV"), kl15: val(12380, "mV")},
         raw: {force: "62 00 16 " + hex(f)}, errors: {}};
+    }
+    if (sys === "battery") {
+      const mins = (Date.now() - demoCar.t0) / 60000, v = Math.round((12.32 - mins * 0.012 + (Math.random() - .5) * 0.01) * 1000) / 1000;
+      return {system: sys, values: {volts: val(v, "V"), rpm: val(0, "rpm")}, raw: {volts: "41 42 " + hex(Math.round(v * 1000)), ibs: "62 40 2B 4F 0C 1E FF 3A", alternator: "62 40 2C 00 00 8C 00"}, errors: {}};
     }
     if (sys === "windows") return {system: sys, values: {}, raw: {"window-status": "70 0A 01 00 37 00 04 08 01 08 09 23 FB 11 F9 00 00 00 00 04 3B 04 3B"}, errors: {}};
     return {system: sys, values: {}, raw: {}, errors: {}};
@@ -986,6 +1034,7 @@ const ICON = {
   "air-suspension": '<path d="M5 20h14M7 20v-3c0-2 2-2 2-4s-2-2-2-4 2-2 2-4M17 20v-3c0-2-2-2-2-4s2-2 2-4-2-2-2-4M4 4h16"/>',
   "parking-brake": '<circle cx="12" cy="12" r="8"/><path d="M10 16V8h2.5a2.5 2.5 0 0 1 0 5H10"/><path d="M3 7a10 10 0 0 0 0 10M21 7a10 10 0 0 1 0 10"/>',
   "windows": '<path d="M4 19V9l6-5h10v15z"/><path d="M4 12h16"/>',
+  "battery": '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V5h3v2M14 7V5h3v2M7 13h3M15.5 11.5v3M14 13h3"/>',
   "backup": '<path d="M4 7h16v13H4zM4 7l2-3h12l2 3M12 10v6M9 13l3 3 3-3"/>',
   "readings": '<path d="M5 5h14M5 10h14M5 15h9M5 20h6"/><circle cx="18" cy="18" r="2.5"/>',
   "more": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
@@ -993,6 +1042,7 @@ const ICON = {
 const SYSTEMS = [
   {key: "air-suspension", title: "Air suspension", blurb: "Rear ride heights live, with min and max. Let each bag down or pump it up.", live: true},
   {key: "parking-brake", title: "Parking brake", blurb: "Live cable force, motor current and switch. Release fully for work.", live: true},
+  {key: "battery", title: "Battery and charging", blurb: "Live voltage, charging check, and a drain test to find what flattens the battery.", live: true},
   {key: "windows", title: "Windows", blurb: "Move the front windows a second at a time.", live: true},
   {key: "backup", title: "Back up the car", blurb: "Save every module's identity and coding to a file. Read-only."},
   {key: "readings", title: "Module readings", blurb: "Battery history, transfer case, VANOS, key battery and more. Read-only."},
@@ -1040,7 +1090,9 @@ function openSystem(key) {
   sysOpen = key; try { sessionStorage.setItem("sys", key); } catch (e) {}
   $("#svcHub").hidden = true; $("#svcPanel").hidden = false; $("#svcPanelTitle").textContent = s.title;
   document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== key);
-  $("#sysFoot").hidden = !s.live || key === "windows"; $("#sysRaw").hidden = true; $("#sysRawBtn").textContent = "Show raw bytes";
+  $("#sysFoot").hidden = !s.live || key === "windows"; $("#sysRaw").hidden = true;
+  $("#sysNote").textContent = key === "battery" ? "Voltage and engine speed are standard OBD values from the engine computer. The battery sensor's own answers are saved raw with each drain test."
+    : "Numbers are decoded from BMW's notes for your module. If one looks wrong, the raw bytes show what the car sent."; $("#sysRawBtn").textContent = "Show raw bytes";
   const later = svcList.filter(f => f.system === key && !(f.runnable ?? f.status === "ready"));
   $("#sysPlanned").innerHTML = later.length ? `<h3 class="subh">Coming later for this system</h3>` + later.map(svcRow).join("") : "";
   stopSys(); sysPaused = false; sysN = 0; $("#sysPause").textContent = "Pause live";
@@ -1105,11 +1157,129 @@ function paintSys(r) {
       return `<div class="swrow"><b>Contact S${i}</b><span class="mono">${fmt(mv)} mV</span><span class="${cls}">${esc(st ?? "–")}</span></div>`; }).join("");
     $("#swSupply").textContent = ["kl30e", "kl30p", "kl15"].map((k, i) => `${["Battery feed 1", "Battery feed 2", "Ignition"][i]} ${vals[k] == null ? "–" : fmt(vals[k] / 1000, 1)} V`).join(" · ");
   }
+  if (sys === "battery") paintBattery(vals, r.raw);
   if (sys === "windows") $("#winRaw").textContent = r.raw["window-status"] || Object.values(r.errors)[0] || "–";
   $("#sysRaw").textContent = Object.entries(r.raw).map(([k, b]) => `${k}: ${b}`).join("\n") +
     (Object.keys(r.errors).length ? "\n" + Object.entries(r.errors).map(([k, e]) => `${k}: ${e}`).join("\n") : "");
   if (!$("#svcLive").hidden && svcCurrent && svcCurrent.system === sys) $("#svcLive").textContent = liveLine(sys, vals);
 }
+// --- battery and charging -------------------------------------------------
+const batHist = [];  // {t, v, rpm}
+const OCV = {agm: [[11.9, 0], [12.1, 25], [12.35, 50], [12.6, 75], [12.85, 100]],
+             efb: [[11.8, 0], [12.05, 25], [12.3, 50], [12.5, 75], [12.75, 100]],
+             wet: [[11.8, 0], [12.0, 25], [12.2, 50], [12.4, 75], [12.65, 100]]};
+const batPrefs = (() => { try { return JSON.parse(localStorage.getItem("battery") || "{}"); } catch (e) { return {}; } })();
+if (batPrefs.type) $("#batType").value = batPrefs.type; if (batPrefs.ah) $("#batAh").value = batPrefs.ah;
+["#batType", "#batAh"].forEach(id => $(id).onchange = () => { try { localStorage.setItem("battery", JSON.stringify({type: $("#batType").value, ah: $("#batAh").value})); } catch (e) {} });
+function socFromRest(v) {
+  const t = OCV[$("#batType").value] || OCV.agm;
+  if (v <= t[0][0]) return 0; if (v >= t[t.length - 1][0]) return 100;
+  for (let i = 1; i < t.length; i++) if (v <= t[i][0]) return Math.round(t[i - 1][1] + (v - t[i - 1][0]) / (t[i][0] - t[i - 1][0]) * (t[i][1] - t[i - 1][1]));
+}
+function slope(pts) {  // volts per minute, least squares
+  if (pts.length < 5) return null;
+  const n = pts.length, mx = pts.reduce((a, p) => a + p.t, 0) / n, my = pts.reduce((a, p) => a + p.v, 0) / n;
+  let num = 0, den = 0; for (const p of pts) { num += (p.t - mx) * (p.v - my); den += (p.t - mx) ** 2; }
+  return den ? num / den * 60000 : null;
+}
+function batVerdict(v, rpm) {
+  if (v == null) return ["", "No voltage yet", "Turn the ignition on. The engine computer reports the voltage."];
+  const running = rpm != null && rpm > 400;
+  if (running) {
+    if (v >= 15.0) return ["bad", "Overcharging", "Above 15 V with the engine running. The alternator's regulator may be faulty; this damages AGM batteries."];
+    if (v >= 13.6) return ["ok", "Charging", "The alternator is charging the battery normally."];
+    if (v >= 12.7) return ["warn", "Light charging", "BMW's intelligent alternator control holds about 12.7 to 13.5 V when it thinks the battery is full. If the battery is actually low, it's being undercharged: check its registration and type."];
+    return ["bad", "Not charging", "Below 12.7 V with the engine running: the alternator isn't charging. Check the alternator, its fuse and the battery cable."];
+  }
+  const soc = socFromRest(v);
+  if (v < 12.0) return ["bad", "Very low", `About ${soc}% if this were a rested reading. With the ignition on the car draws 10 to 20 A, so it reads lower than at rest, but below 12 V a start is unlikely.`];
+  if (v < 12.4) return ["warn", "Low", `About ${soc}% charged (rested-voltage estimate). Charge it fully before testing.`];
+  return ["ok", "Engine off", `About ${soc}% charged (rested-voltage estimate). Readings with the ignition on run a little low because the car is drawing current.`];
+}
+function paintBattery(vals, raw) {
+  const v = vals.volts, rpm = vals.rpm, now = Date.now();
+  if (v != null) { batHist.push({t: now, v, rpm}); while (batHist.length && now - batHist[0].t > 600000) batHist.shift(); }
+  const [cls, head, text] = batVerdict(v, rpm);
+  const st = $("#batState"); st.className = "batstate " + cls;
+  st.querySelector(".bs-k").textContent = rpm != null && rpm > 400 ? `Engine running · ${fmt(rpm)} rpm` : "Engine off";
+  st.querySelector(".bs-v").textContent = head; st.querySelector("p").textContent = text;
+  const s2 = slope(batHist.filter(p => now - p.t < 120000));
+  $("#batRate").textContent = s2 == null ? "" : `Trend over 2 min: ${s2 >= 0 ? "+" : ""}${s2.toFixed(3)} V/min`;
+  drawBattery(); drainSample(v, raw);
+}
+function drawBattery() {
+  const c = $("#batCanvas"); if (!c || c.offsetParent === null) return;
+  const dpr = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== w * dpr) { c.width = w * dpr; c.height = h * dpr; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--muted").trim(), line = css.getPropertyValue("--line").trim(), acc = css.getPropertyValue("--accent").trim();
+  const vs = batHist.map(p => p.v), lo = Math.min(11.6, ...vs) - 0.1, hi = Math.max(14.8, ...vs) + 0.1, now = Date.now(), L = 38;
+  const y = v => h - 18 - (v - lo) / (hi - lo) * (h - 26), x = t => L + (1 - (now - t) / 600000) * (w - L - 6);
+  g.font = "11px ui-monospace, Menlo, monospace"; g.fillStyle = ink; g.strokeStyle = line; g.lineWidth = 1;
+  for (const [v, lab] of [[12.0, "12.0"], [12.6, "12.6"], [13.6, "13.6"], [14.8, "14.8"]]) {
+    g.beginPath(); g.setLineDash([3, 4]); g.moveTo(L, y(v)); g.lineTo(w - 6, y(v)); g.stroke(); g.setLineDash([]); g.fillText(lab, 2, y(v) + 4); }
+  g.fillText("−10 min", L, h - 3); g.fillText("now", w - 30, h - 3);
+  if (batHist.length < 2) return;
+  g.strokeStyle = acc; g.lineWidth = 2; g.beginPath();
+  batHist.forEach((p, i) => i ? g.lineTo(x(p.t), y(p.v)) : g.moveTo(x(p.t), y(p.v))); g.stroke();
+}
+addEventListener("resize", drawBattery);
+
+const DRAIN = [
+  {key: "base", title: "Baseline", text: "Ignition on, engine off. Head unit, lights, blower and heated seats off. Doors closed.", secs: 120},
+  {key: "on", title: "Head unit on", text: "Turn the XTRONS on and use it as you normally do: screen on, music playing at your usual volume.", secs: 300},
+  {key: "off", title: "Head unit off", text: "Turn the XTRONS off again, as you would when leaving the car.", secs: 120},
+];
+let drain = null;
+function renderDrain() {
+  const cur = drain ? drain.phase : -1, left = drain ? Math.max(0, Math.ceil((drain.until - Date.now()) / 1000)) : 0;
+  $("#drainSteps").innerHTML = DRAIN.map((p, i) => `<div class="dstep ${i < cur || (drain && drain.done) ? "done" : i === cur ? "run" : ""}"><i class="dot">${i < cur || (drain && drain.done) ? "✓" : i + 1}</i>
+    <div><b>${p.title}</b><span>${p.text}</span></div><span class="tm">${i === cur && !drain.done ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : `${p.secs / 60} min`}</span></div>`).join("");
+  $("#drainGo").hidden = !!(drain && !drain.done); $("#drainStop").hidden = !(drain && !drain.done);
+  $("#drainGo").textContent = drain && drain.done ? "Run it again" : "Start the test";
+}
+$("#drainGo").onclick = () => { drain = {phase: 0, until: Date.now() + DRAIN[0].secs * 1000, samples: [], raw: [], started: new Date().toISOString(), done: false};
+  $("#drainResult").innerHTML = ""; renderDrain(); toast(DRAIN[0].text); };
+$("#drainStop").onclick = () => { drain = null; renderDrain(); };
+function drainSample(v, raw) {
+  if (!drain || drain.done) return;
+  const now = Date.now();
+  if (v != null) drain.samples.push({t: now, v, phase: DRAIN[drain.phase].key});
+  if (raw && raw.ibs && (!drain.raw.length || now - drain.raw[drain.raw.length - 1].t > 5000)) drain.raw.push({t: now, phase: DRAIN[drain.phase].key, ibs: raw.ibs, alternator: raw.alternator});
+  if (now >= drain.until) {
+    if (drain.phase < DRAIN.length - 1) { drain.phase++; drain.until = now + DRAIN[drain.phase].secs * 1000; toast("Next: " + DRAIN[drain.phase].text); }
+    else { drain.done = true; finishDrain(); }
+  }
+  renderDrain();
+}
+async function finishDrain() {
+  const ph = DRAIN.map(p => { const pts = drain.samples.filter(s => s.phase === p.key).map(s => ({t: s.t, v: s.v}));
+    return {key: p.key, title: p.title, n: pts.length, start: pts[0]?.v, end: pts[pts.length - 1]?.v,
+      avg: pts.length ? pts.reduce((a, b) => a + b.v, 0) / pts.length : null, slope: slope(pts)}; });
+  const [b, on, off] = ph, out = [];
+  if (b.n < 5 || on.n < 5) out.push("Not enough readings to judge. Keep this screen open for the whole test and make sure the car answers.");
+  else {
+    const extra = on.slope - b.slope;
+    if (b.start < 12.2) out.push(`The battery was already low before the head unit went on (${b.start.toFixed(2)} V, roughly ${socFromRest(b.start)}% or less). A charged battery copes with a head unit for hours, so the battery itself or its charging is the main problem.`);
+    if (extra < -0.01) out.push(`With the head unit on, the voltage fell ${Math.abs(extra).toFixed(3)} V/min faster than without it. That's a heavy draw for a head unit; check its amplifier settings and that it isn't powering anything else.`);
+    else out.push(`The head unit adds little drain on its own (${extra >= 0 ? "no" : Math.abs(extra).toFixed(3) + " V/min"} faster fall than the baseline).`);
+    if (on.slope < 0) { const mins = (on.end - 11.9) / -on.slope; if (mins > 0 && mins < 240) out.push(`At the head-unit rate, the battery reaches about 11.9 V, where starting gets doubtful, in roughly ${Math.round(mins)} minutes.`); }
+    if (off.n >= 5 && off.slope < on.slope * 0.7 && off.slope < -0.01) out.push("The voltage kept falling after the head unit was switched off. Something it powers, or the way it's wired, is still drawing current.");
+    else if (off.n >= 5 && off.slope > -0.005) out.push("The voltage settled once the head unit was off, so it isn't drawing anything when switched off.");
+  }
+  const rows = ph.map(p => `<tr><td>${p.title}</td><td class="mono">${p.start?.toFixed(2) ?? "–"} → ${p.end?.toFixed(2) ?? "–"} V</td><td class="mono">${p.slope == null ? "–" : (Math.abs(p.slope) < 0.0005 ? "±0.000" : (p.slope > 0 ? "+" : "") + p.slope.toFixed(3)) + " V/min"}</td></tr>`).join("");
+  let saved = "";
+  try { const r = await api("/api/battery/save", {test: {started: drain.started, battery: {type: $("#batType").value, ah: $("#batAh").value}, phases: ph, samples: drain.samples, raw: drain.raw, verdict: out}});
+    saved = `<p class="hint">Saved with every reading and the battery sensor's raw answers: <span class="mono">${esc(r.path)}</span></p>`; } catch (e) { saved = `<p class="hint">Not saved: ${esc(e.message)}</p>`; }
+  $("#drainResult").innerHTML = `<div class="dres"><table><tr><th>Step</th><th>Voltage</th><th>Trend</th></tr>${rows}</table><ul class="verdict">${out.map(t => `<li>${esc(t)}</li>`).join("")}</ul>${saved}</div>`;
+}
+renderDrain();
+$("#batMem").onclick = async () => {
+  const keys = ["dme-battery-pm1", "dme-battery-pm2", "dme-battery-bze", "dme-ibs", "dme-ubatt"], out = $("#batMemOut"); out.textContent = "Reading…";
+  const lines = [];
+  for (const k of keys) { try { const r = await api("/api/readings/read", {key: k}); lines.push(`${r.what || k}: ${r.ok ? r.reply : "no answer (" + r.error + ")"}`); } catch (e) { lines.push(`${k}: ${e.message}`); } out.textContent = lines.join("\n"); }
+  out.textContent = lines.join("\n") + "\n\nSaved in ~/Wrenchlight/captures. Send me that folder and I'll decode it.";
+};
 const EMF_FAULTS = {"600C": "Switch signal implausible", "6019": "Switch: apply contact fault", "6020": "Switch: release contact fault",
   "6011": "Motor circuit fault", "6012": "Force sensor fault", "6031": "Brake moved by hand (emergency release)", "6032": "Force not reached",
   "6034": "Motor took too long (sticking or weak)", "6044": "Power supply (terminal 30) fault", "6023": "Power supply fault",
@@ -1129,11 +1299,12 @@ function liveLine(sys, vals) {
 function paintMeter(m, sys, name, val) {
   const st = (sysStats[sys] || {})[name], b = m.querySelector(".mv b");
   m.classList.toggle("stale", val == null);
-  tween(b, val);
-  m.querySelector(".mn").textContent = st ? fmt(st.min) : "–"; m.querySelector(".mx").textContent = st ? fmt(st.max) : "–";
+  tween(b, val, name === "volts" ? 2 : 0);
+  const dd = name === "volts" ? 2 : 0;
+  m.querySelector(".mn").textContent = st ? fmt(st.min, dd) : "–"; m.querySelector(".mx").textContent = st ? fmt(st.max, dd) : "–";
   if (val == null || !st) return;
   let lo = Math.min(st.min, sys === "parking-brake" ? 0 : st.min), hi = Math.max(st.max, lo + 1);
-  const pad = Math.max((hi - lo) * 0.15, sys === "parking-brake" ? 200 : 10); lo -= pad; hi += pad;
+  const pad = Math.max((hi - lo) * 0.15, sys === "parking-brake" ? 200 : sys === "battery" ? 0.3 : 10); lo -= pad; hi += pad;
   const pct = x => ((x - lo) / (hi - lo) * 100).toFixed(2) + "%";
   const sp = m.querySelector(".span"), now = m.querySelector(".now"), z = m.querySelector(".zero");
   sp.style.left = pct(st.min); sp.style.width = ((st.max - st.min) / (hi - lo) * 100).toFixed(2) + "%";
@@ -1141,13 +1312,13 @@ function paintMeter(m, sys, name, val) {
   if (z) { z.style.left = pct(0); z.style.opacity = .7; }
 }
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-function tween(el, to) {  // live values ease to their new number instead of jumping (brand motion rule)
+function tween(el, to, d = 0) {  // live values ease to their new number instead of jumping (brand motion rule)
   if (to == null || typeof to !== "number") { el.textContent = to == null ? "–" : String(to); el._v = null; return; }
   const from = el._v; el._v = to;
-  if (from == null || reduceMotion || from === to) { el.textContent = fmt(to); return; }
-  const t0 = performance.now(), d = 360;
-  const step = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3);
-    if (el._v !== to) return; el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+  if (from == null || reduceMotion || from === to) { el.textContent = fmt(to, d); return; }
+  const t0 = performance.now(), dur = 360;
+  const step = t => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    if (el._v !== to) return; el.textContent = fmt(from + (to - from) * e, d); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
 let rdList = [];
