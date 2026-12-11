@@ -676,8 +676,12 @@ async function readOne(key) {
 $("#bkGo").onclick = async () => {
   $("#bkGo").disabled = true; $("#bkResult").innerHTML = `<div class="empty">Reading every module…</div>`;
   try { const r = await api("/api/backup", {});
-    $("#bkResult").innerHTML = `<p class="ok">Saved ${r.modules} modules, ${r.coding_blocks} coding blocks.</p><p class="hint mono">${esc(r.path)}</p>` +
-      r.summary.map(m => `<div class="hint">${esc(m.module)}: ${m.coding_blocks} coding blocks, ${m.readings} readings</div>`).join("");
+    $("#bkResult").innerHTML = (r.complete
+        ? `<p class="ok">Complete: saved all ${r.modules} modules, ${r.coding_blocks} coding blocks.</p>`
+        : `<p class="bad">Partial backup: ${r.modules - r.missing.length} of ${r.found} modules saved in full. ${esc(r.problem || "")} Missing or incomplete: ${esc(r.missing.join(", "))}. Run it again to fill the gaps.</p>`) +
+      (r.reconnects ? `<p class="hint">The adapter dropped the connection ${r.reconnects} time(s); Wrenchlight reconnected by itself.</p>` : "") +
+      `<p class="hint mono">${esc(r.path)}</p>` +
+      r.summary.map(m => `<div class="hint">${m.complete ? "✓" : "✕"} ${esc(m.module)}: ${m.coding_blocks} coding blocks, ${m.readings} readings</div>`).join("");
   } catch (e) { $("#bkResult").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
   $("#bkGo").disabled = false;
 };

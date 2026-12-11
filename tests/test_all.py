@@ -251,6 +251,49 @@ class ServiceTests(unittest.TestCase):
             link.kwp = real
         self.assertTrue(set(sent) <= {0x1A, 0x21, 0x22}, set(sent))
 
+    def test_reads_survive_a_dropped_connection(self):
+        from wrenchlight import links
+        class Flaky(links.Link):
+            def __init__(self):
+                super().__init__()
+                self.drops, self.reopened, self.sent = 1, 0, []
+            def _kwp(self, target, payload, timeout):
+                self.sent.append(payload)
+                if self.drops:
+                    self.drops -= 1
+                    raise BrokenPipeError(32, "Broken pipe")
+                return bytes([payload[0] + 0x40]) + payload[1:]
+            def _reopen(self):
+                self.reopened += 1
+                return True
+        f = Flaky()
+        self.assertEqual(f.kwp(0x12, bytes.fromhex("22 40 22")), bytes.fromhex("62 40 22"))
+        self.assertEqual(f.reopened, 1)
+        f.drops = 1  # a write is never repeated by itself
+        with self.assertRaises(OSError):
+            f.kwp(0x72, bytes.fromhex("30 0A 07 01 0A 00 00 00"), permit=frozenset({0x30}))
+        self.assertEqual(f.reopened, 1)
+
+    def test_backup_reports_lost_connection(self):
+        from wrenchlight import backup, links
+        from wrenchlight.diag import Diagnostics
+        class Dead(links.Link):
+            def _kwp(self, target, payload, timeout):
+                if payload[:2] == b"\x1a\x80":
+                    return bytes.fromhex("5A 80 01")
+                raise BrokenPipeError(32, "Broken pipe")
+        d = Diagnostics(Dead())
+        with tempfile.TemporaryDirectory() as out:
+            old = backup.PACE
+            backup.PACE = 0
+            try:
+                r = backup.back_up(d, out_dir=out)
+            finally:
+                backup.PACE = old
+        self.assertFalse(r["complete"])
+        self.assertIn("Lost the connection", r["problem"])
+        self.assertTrue(r["missing"])
+
     def test_planned_functions_refuse(self):
         self.runner.check("cbs-reset-oil")
         with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
