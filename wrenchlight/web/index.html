@@ -195,6 +195,67 @@ details summary { cursor: pointer; }
   a { color: #000; text-decoration: none; }
 }
 html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent); border-color: color-mix(in srgb, var(--line) 70%, transparent); }
+/* Service: system tiles and live screens */
+.hubhead { display: flex; justify-content: space-between; gap: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 14px;
+  background: var(--panel); border: 1px solid var(--line); min-height: 132px; position: relative;
+  box-shadow: 0 1px 0 rgba(0,0,0,.02), 0 8px 24px -16px rgba(0,0,0,.18);
+  transition: transform 120ms cubic-bezier(.2,.8,.2,1), border-color 120ms cubic-bezier(.2,.8,.2,1), box-shadow 220ms cubic-bezier(.2,.8,.2,1);
+  animation: wl-in 220ms cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(min(var(--i, 0), 8) * 30ms); }
+.tile:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); box-shadow: 0 10px 28px -16px rgba(0,0,0,.4); }
+.tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.tile svg { width: 26px; height: 26px; color: var(--accent); }
+.tile b { font-size: 15px; } .tile p { margin: 0; color: var(--muted); font-size: 13px; }
+.tile .st { margin-top: auto; font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.tile.soon svg { color: var(--muted); }
+html.native .tile { background: color-mix(in srgb, var(--panel) 82%, transparent); }
+.panelbar { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.panelbar h2 { margin: 0; font-size: 17px; }
+.back { all: unset; cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+.back:hover { color: var(--ink); } .back:focus-visible { outline: 2px solid var(--accent); }
+.livepill { margin-left: auto; display: inline-flex; gap: 7px; align-items: center; font-size: 12px; color: var(--muted); }
+.livepill.on .dot { background: var(--accent); } .livepill.on .dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--accent); animation: wl-pulse 1.4s ease-out infinite; }
+.livepill[hidden], .sysfoot[hidden] { display: none; }
+.livepill.err { color: var(--bad); } .livepill.err .dot { background: var(--bad); }
+.explain { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; color: var(--ink); }
+.meters { display: grid; gap: 12px; margin-bottom: 12px; } .meters.two { grid-template-columns: 1fr 1fr; }
+.meter { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 12px; }
+.meter .mh { font-size: 13px; color: var(--muted); }
+.meter .mv { margin: 2px 0 10px; } .meter .mv b { font: 700 34px var(--mono); font-variant-numeric: tabular-nums; color: var(--accent); }
+.meter.big .mv b { font-size: 44px; }
+.meter .mv small { font-size: 13px; color: var(--muted); margin-left: 4px; }
+.meter.stale .mv b { color: var(--muted); }
+.track { position: relative; height: 8px; border-radius: 4px; background: var(--line); }
+.track .span { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: color-mix(in srgb, var(--accent) 28%, transparent); left: 0; width: 0;
+  transition: left 360ms cubic-bezier(.16,1,.3,1), width 360ms cubic-bezier(.16,1,.3,1); }
+.track .now { position: absolute; top: -4px; width: 3px; height: 16px; border-radius: 2px; background: var(--accent); left: 0; opacity: 0;
+  transition: left 360ms cubic-bezier(.16,1,.3,1); }
+.track .zero { position: absolute; top: -3px; width: 1px; height: 14px; background: var(--muted); opacity: 0; }
+.meter .mm { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.meter .mm b { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--ink); }
+.minis { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.mini { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.mini span { display: block; font-size: 12px; color: var(--muted); }
+.mini b { font: 700 20px var(--mono); font-variant-numeric: tabular-nums; }
+.mini small { font-size: 12px; color: var(--muted); margin-left: 3px; }
+.mini em { display: block; font-style: normal; font-size: 11px; color: var(--muted); font-family: var(--mono); }
+.subh { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; }
+.howto { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+.ctrlgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.ctrl { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+.ctrl h3 { margin: 0 0 2px; font-size: 14px; } .ctrl p { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.ctrl .btn { min-width: 96px; }
+.ctrl .btn.busy { border-color: var(--accent); color: var(--accent); }
+.sysfoot { margin-top: 4px; } .sysfoot .row { align-items: center; }
+#sysRaw { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 10px; margin: 10px 0 0; }
+.planned { margin-top: 14px; }
+.planned .svc b { font-weight: 600; }
+.dlglive { font: 600 13px var(--mono); font-variant-numeric: tabular-nums; color: var(--accent); background: var(--bg); border-radius: 10px; padding: 8px 10px; margin: 8px 0; }
+.soonpill { white-space: nowrap; flex: none; font-size: 11px; color: var(--muted); border: 1px dashed var(--line); border-radius: 99px; padding: 1px 8px; }
+@media (max-width: 640px) { .meters.two { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .tile { animation: none; transition: none; } .track .span, .track .now { transition: none; } .livepill.on .dot::after { animation: none; } }
+html.native .meter, html.native .mini, html.native .ctrl, html.native .explain { background: color-mix(in srgb, var(--panel) 82%, transparent); }
 </style>
 </head>
 <body>
@@ -356,23 +417,103 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
   </section>
 
   <section id="service">
-    <div class="card">
-      <h2>Service functions, adaptations and coding</h2>
-      <p class="hint" style="margin-bottom:0">These change things in the car, so each one checks the module first, asks you to confirm, and saves a backup before it sends anything. Only proven commands are ever sent to the car. Functions marked "Coming soon" are listed so you can see what's next; they can't run until their commands are proven.</p>
+    <div id="svcHub">
+      <div class="card hubhead">
+        <div><h2>Service and tests</h2>
+        <p class="hint" style="margin:0">Pick a system. Each screen shows the live numbers first, then the controls. Anything that moves something on the car checks the module, asks you to tick the safety list, and saves a backup before it sends a byte.</p></div>
+      </div>
+      <div class="tiles" id="svcTiles"></div>
     </div>
-    <div class="card" id="bkCard">
-      <h2>Back up the whole car</h2>
-      <p class="hint">Read-only. Saves every module's identification, coding data and readings to a file, so the car can be put back the way it is now. Takes a minute or two. Restoring from a backup will be a separate, confirmed step.</p>
-      <div class="row" style="margin:8px 0"><button class="btn" id="bkGo">Back up now</button></div>
-      <div id="bkResult"></div>
+    <div id="svcPanel" hidden>
+      <div class="panelbar"><button class="back" id="svcBack">‹ All systems</button><h2 id="svcPanelTitle"></h2>
+        <span class="livepill" id="sysLivePill" hidden><i class="dot"></i><span>Live</span></span></div>
+
+      <div data-panel="air-suspension" hidden>
+        <div class="explain">Your X5's air suspension is rear only and its module (EHC) has <b>no pressure sensors</b>. It measures the ride height at each rear wheel, so height is what you watch here: a bag going down or up shows as the height moving.</div>
+        <div class="meters two">
+          <div class="meter" data-m="left"><div class="mh">Left rear height</div><div class="mv"><b>–</b><small>mm</small></div><div class="track"><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
+          <div class="meter" data-m="right"><div class="mh">Right rear height</div><div class="mv"><b>–</b><small>mm</small></div><div class="track"><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
+        </div>
+        <div class="minis">
+          <div class="mini" data-m="diff"><span>Left minus right</span><b>–</b><small>mm</small></div>
+          <div class="mini" data-m="battery"><span>Battery at the module</span><b>–</b><small>V</small></div>
+          <div class="mini" data-m="sensor_left"><span>Sensor supply 1</span><b>–</b><small>mV</small></div>
+          <div class="mini" data-m="sensor_right"><span>Sensor supply 2</span><b>–</b><small>mV</small></div>
+        </div>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Left rear bag</h3><p>Each press runs for 3 seconds, then hands control back to the module.</p>
+            <div class="row"><button class="btn" data-run="ehc-deflate-left">Let down</button><button class="btn" data-run="ehc-inflate-left">Pump up</button></div></div>
+          <div class="ctrl"><h3>Right rear bag</h3><p>Each press runs for 3 seconds, then hands control back to the module.</p>
+            <div class="row"><button class="btn" data-run="ehc-deflate-right">Let down</button><button class="btn" data-run="ehc-inflate-right">Pump up</button></div></div>
+          <div class="ctrl"><h3>Back to normal</h3><p>Ends any valve or compressor control so the car levels itself again.</p>
+            <div class="row"><button class="btn" data-run="ehc-hand-back">Hand levelling back</button></div></div>
+        </div>
+      </div>
+
+      <div data-panel="parking-brake" hidden>
+        <div class="explain">The parking brake module (EMF) measures the <b>cable force in newtons (N)</b>, not torque in Nm. Around zero the sensor can read a little below zero, so negative numbers are normal there. BMW's module has no "apply" or "release" command for testers: use the switch in the car while this screen runs, and watch the force rise and fall.</div>
+        <div class="meters">
+          <div class="meter big" data-m="force"><div class="mh">Force now</div><div class="mv"><b>–</b><small>N</small></div><div class="track"><span class="zero"></span><span class="span"></span><span class="now"></span></div><div class="mm"><span>min <b class="mn">–</b></span><span>max <b class="mx">–</b></span></div></div>
+        </div>
+        <div class="minis">
+          <div class="mini" data-m="button"><span>Switch</span><b>–</b></div>
+          <div class="mini" data-m="motor_current" data-keep="1"><span>Motor current</span><b>–</b><small>A</small><em class="mx2"></em></div>
+          <div class="mini" data-m="sensor_force"><span>Force sensor</span><b>–</b><small>N</small></div>
+          <div class="mini" data-m="sensor_mv"><span>Force sensor signal</span><b>–</b><small>mV</small></div>
+        </div>
+        <h3 class="subh">What the module remembers</h3>
+        <div class="minis">
+          <div class="mini" data-m="last_apply"><span>Last apply force</span><b>–</b><small>N</small></div>
+          <div class="mini" data-m="last_release"><span>Last release force</span><b>–</b><small>N</small></div>
+          <div class="mini" data-m="reached"><span>Force reached</span><b>–</b><small>N</small></div>
+          <div class="mini" data-m="applies"><span>Times applied</span><b>–</b></div>
+          <div class="mini" data-m="emergency_releases"><span>Emergency releases</span><b>–</b></div>
+        </div>
+        <div class="howto"><b>To test it:</b> foot on the brake, press the switch to release and pull it to apply. Watch "Force now" and the motor current. A healthy apply climbs quickly and both sides hold; a weak motor or sticking cable climbs slowly, stalls early or the current spikes.</div>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Working on the brake</h3><p>Assembly mode drives the brake fully off and keeps it there while you change shoes, cables or the actuator.</p>
+            <div class="row"><button class="btn" data-run="emf-assembly-on">Release fully for work</button><button class="btn" data-run="emf-assembly-off">Finish work</button></div></div>
+        </div>
+      </div>
+
+      <div data-panel="windows" hidden>
+        <div class="explain">Moves a front window for one second at a time, with anti-trap on. Driver's side is proven on your car; the passenger's side uses the same BMW command.</div>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Driver's window</h3><p>One second per press.</p>
+            <div class="row"><button class="btn" data-run="window-driver-open">Down</button><button class="btn" data-run="window-driver-close">Up</button></div></div>
+          <div class="ctrl"><h3>Passenger's window</h3><p>One second per press.</p>
+            <div class="row"><button class="btn" data-run="window-passenger-open">Down</button><button class="btn" data-run="window-passenger-close">Up</button></div></div>
+        </div>
+        <p class="hint">Window status from the light module (not decoded yet): <span class="mono" id="winRaw">–</span></p>
+      </div>
+
+      <div data-panel="backup" hidden>
+        <div class="card" id="bkCard">
+          <p class="hint">Read-only. Saves every module's identification, coding data and readings to a file, so the car can be put back the way it is now. Takes a minute or two. Restoring from a backup will be a separate, confirmed step.</p>
+          <div class="row" style="margin:8px 0"><button class="btn primary" id="bkGo">Back up now</button></div>
+          <div id="bkResult"></div>
+        </div>
+      </div>
+
+      <div data-panel="readings" hidden>
+        <div class="card" id="rdCard">
+          <p class="hint">Read-only: battery, parking brake, air suspension, engine adaptations, transfer case and key battery. These requests come from BMW's own job notes for your modules, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded.</p>
+          <div class="row" style="margin:8px 0"><button class="btn" id="rdAll">Read all</button></div>
+          <div id="rdList"></div>
+        </div>
+      </div>
+
+      <div data-panel="more" hidden>
+        <div class="explain">Everything else on the list. "Start" runs now; the rest are still being worked out and can't send anything yet.</div>
+        <div id="svcGroups"></div>
+      </div>
+      <div class="sysfoot" id="sysFoot" hidden>
+        <div class="row"><button class="btn" id="sysPause">Pause live</button><button class="btn" id="sysReset">Reset min and max</button><button class="linkbtn" id="sysRawBtn">Show raw bytes</button></div>
+        <pre class="mono hint" id="sysRaw" hidden></pre>
+        <p class="hint" id="sysNote">Numbers are decoded from BMW's notes for your module. If one looks wrong, the raw bytes show what the car sent.</p>
+      </div>
+      <div class="planned" id="sysPlanned"></div>
     </div>
-    <div class="card" id="rdCard" hidden>
-      <h2>Module readings</h2>
-      <p class="hint">Read-only: battery, parking brake, air suspension, engine adaptations, transfer case and key battery. These requests come from BMW's own job notes for your modules and haven't been checked on a real E70 yet, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded once we know the layout.</p>
-      <div class="row" style="margin:8px 0"><button class="btn" id="rdAll">Read all</button></div>
-      <div id="rdList"></div>
-    </div>
-    <div id="svcGroups"><div class="empty">Loading…</div></div>
   </section>
 
   <section id="log">
@@ -413,6 +554,7 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
   <p id="svcSummary"></p>
   <p class="hint" id="svcModule"></p>
   <div id="svcBefore"></div>
+  <div id="svcLive" class="dlglive" hidden></div>
   <div id="svcResult"></div>
   <div class="row" style="justify-content:flex-end;margin-top:14px">
     <button class="btn" id="svcCancel">Cancel</button>
@@ -638,21 +780,151 @@ async function keyFromLink() {
 // --- service functions -------------------------------------------------
 const SVC_GROUPS = {service: "Service", component: "Component tests", adaptation: "Adaptations", coding: "Coding"};
 const SVC_RISK = {low: "Low risk", medium: "Medium risk", high: "High risk"};
-let svcList = [], svcCurrent = null;
+const ICON = {
+  "air-suspension": '<path d="M5 20h14M7 20v-3c0-2 2-2 2-4s-2-2-2-4 2-2 2-4M17 20v-3c0-2-2-2-2-4s2-2 2-4-2-2-2-4M4 4h16"/>',
+  "parking-brake": '<circle cx="12" cy="12" r="8"/><path d="M10 16V8h2.5a2.5 2.5 0 0 1 0 5H10"/><path d="M3 7a10 10 0 0 0 0 10M21 7a10 10 0 0 1 0 10"/>',
+  "windows": '<path d="M4 19V9l6-5h10v15z"/><path d="M4 12h16"/>',
+  "backup": '<path d="M4 7h16v13H4zM4 7l2-3h12l2 3M12 10v6M9 13l3 3 3-3"/>',
+  "readings": '<path d="M5 5h14M5 10h14M5 15h9M5 20h6"/><circle cx="18" cy="18" r="2.5"/>',
+  "more": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
+};
+const SYSTEMS = [
+  {key: "air-suspension", title: "Air suspension", blurb: "Rear ride heights live, with min and max. Let each bag down or pump it up.", live: true},
+  {key: "parking-brake", title: "Parking brake", blurb: "Live cable force, motor current and switch. Release fully for work.", live: true},
+  {key: "windows", title: "Windows", blurb: "Move the front windows a second at a time.", live: true},
+  {key: "backup", title: "Back up the car", blurb: "Save every module's identity and coding to a file. Read-only."},
+  {key: "readings", title: "Module readings", blurb: "Battery history, transfer case, VANOS, key battery and more. Read-only."},
+  {key: "more", title: "Service, adaptations and coding", blurb: "Clear faults now. Resets, adaptations and coding as they're proven."},
+];
+let svcList = [], svcCurrent = null, sysOpen = (() => { try { return sessionStorage.getItem("sys"); } catch (e) { return null; } })(), sysTimer = null, sysPaused = false, sysBusy = false, sysStats = {}, sysLast = null;
+const fmt = (v, d = 0) => v == null || Number.isNaN(v) ? "–" : (typeof v === "number" ? v.toLocaleString("en-GB", {minimumFractionDigits: d, maximumFractionDigits: d}) : String(v));
 async function loadService() {
   try { svcList = (await api("/api/service")).functions; }
   catch (e) {  // engines without service functions yet (older Android builds) just don't show the tab
     if (/not found/i.test(e.message)) { document.querySelector('nav button[data-tab="service"]').hidden = true; return; }
-    $("#svcGroups").innerHTML = `<div class="bad">${esc(e.message)}</div>`; return; }
-  $("#svcGroups").innerHTML = Object.entries(SVC_GROUPS).map(([g, name]) => `<div class="card"><h2>${name}</h2>` +
-    svcList.filter(f => f.group === g).map(f => `<div class="svc"><div>
-      <b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span>
-      
-      <p>${esc(f.summary)}</p></div>
-      ${f.status === "trial" ? `<p class="hint">First test: the command comes from BMW's own notes and hasn't been seen on an E70 yet. ${f.runnable ? "You approved this test." : "Locked until you approve it."}</p>` : ""}</div>
-      <button class="btn" data-svc="${f.key}" ${(f.runnable ?? f.status === "ready") ? "" : "disabled"}>${(f.runnable ?? f.status === "ready") ? (f.status === "trial" ? "Test…" : "Start…") : "Coming soon"}</button></div>`).join("") + `</div>`).join("");
-  document.querySelectorAll("[data-svc]").forEach(b => b.onclick = () => openService(b.dataset.svc));
-  loadReadings();
+    svcList = []; }
+  renderTiles(); renderMore(); loadReadings();
+  document.querySelectorAll("[data-run]").forEach(b => {
+    const f = svcList.find(x => x.key === b.dataset.run);
+    b.disabled = !(f && (f.runnable ?? f.status === "ready"));
+    b.title = f ? f.summary : "";
+    b.onclick = () => openService(b.dataset.run);
+  });
+  if (sysOpen) openSystem(sysOpen);
+}
+function renderTiles() {
+  $("#svcTiles").innerHTML = SYSTEMS.map((s, i) => {
+    const fs = svcList.filter(f => f.system === s.key), n = fs.filter(f => f.runnable ?? f.status === "ready").length;
+    const st = s.key === "more" ? `${svcList.filter(f => !f.system && (f.runnable ?? f.status === "ready")).length} ready · ${svcList.filter(f => !f.system && !(f.runnable ?? f.status === "ready")).length} coming`
+      : s.live ? `<i class="dot ok"></i> Live values${n ? ` · ${n} control${n === 1 ? "" : "s"}` : ""}` : `<i class="dot ok"></i> Read-only`;
+    return `<button class="tile" style="--i:${i}" data-sys="${s.key}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[s.key]}</svg>
+      <b>${esc(s.title)}</b><p>${esc(s.blurb)}</p><span class="st">${st}</span></button>`; }).join("");
+  document.querySelectorAll("[data-sys]").forEach(b => b.onclick = () => openSystem(b.dataset.sys));
+}
+function svcRow(f) {
+  const can = f.runnable ?? f.status === "ready";
+  return `<div class="svc"><div><b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span><p>${esc(f.summary)}</p></div>
+    ${can ? `<button class="btn" data-svc="${f.key}">Start…</button>` : `<span class="soonpill">Coming later</span>`}</div>`;
+}
+function renderMore() {
+  $("#svcGroups").innerHTML = Object.entries(SVC_GROUPS).map(([g, name]) => {
+    const fs = svcList.filter(f => f.group === g && !f.system);
+    return fs.length ? `<div class="card"><h2>${name}</h2>${fs.map(svcRow).join("")}</div>` : ""; }).join("");
+  document.querySelectorAll("#svcGroups [data-svc]").forEach(b => b.onclick = () => openService(b.dataset.svc));
+}
+function openSystem(key) {
+  const s = SYSTEMS.find(x => x.key === key); if (!s) return;
+  sysOpen = key; try { sessionStorage.setItem("sys", key); } catch (e) {}
+  $("#svcHub").hidden = true; $("#svcPanel").hidden = false; $("#svcPanelTitle").textContent = s.title;
+  document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== key);
+  $("#sysFoot").hidden = !s.live || key === "windows"; $("#sysRaw").hidden = true; $("#sysRawBtn").textContent = "Show raw bytes";
+  const later = svcList.filter(f => f.system === key && !(f.runnable ?? f.status === "ready"));
+  $("#sysPlanned").innerHTML = later.length ? `<h3 class="subh">Coming later for this system</h3>` + later.map(svcRow).join("") : "";
+  stopSys(); sysPaused = false; $("#sysPause").textContent = "Pause live";
+  if (s.live) sysTick();
+}
+function closeSystem() { stopSys(); sysOpen = null; try { sessionStorage.removeItem("sys"); } catch (e) {}
+  $("#svcPanel").hidden = true; $("#svcHub").hidden = false; }
+function stopSys() { clearTimeout(sysTimer); sysTimer = null; $("#sysLivePill").hidden = true; }
+$("#svcBack").onclick = closeSystem;
+$("#sysPause").onclick = () => { sysPaused = !sysPaused; $("#sysPause").textContent = sysPaused ? "Resume live" : "Pause live";
+  if (sysPaused) { stopSys(); $("#sysLivePill").hidden = false; $("#sysLivePill").className = "livepill"; $("#sysLivePill span").textContent = "Paused"; } else sysTick(); };
+$("#sysReset").onclick = () => { delete sysStats[sysOpen]; if (sysLast) paintSys(sysLast); };
+$("#sysRawBtn").onclick = () => { const r = $("#sysRaw"); r.hidden = !r.hidden; $("#sysRawBtn").textContent = r.hidden ? "Show raw bytes" : "Hide raw bytes"; };
+async function sysTick() {
+  const key = sysOpen; if (!key || sysPaused) return;
+  const pill = $("#sysLivePill");
+  try {
+    const r = await api("/api/system-live?system=" + encodeURIComponent(key));
+    if (key !== sysOpen || sysPaused) return;
+    pill.hidden = false;
+    sysLast = r; paintSys(r);
+    const n = Object.keys(r.values).length;
+    pill.className = "livepill " + (n ? "on" : "err"); pill.querySelector("span").textContent = n ? "Live" : "No answer";
+  } catch (e) {
+    if (key !== sysOpen || sysPaused) return;
+    pill.hidden = false; pill.className = "livepill err"; pill.querySelector("span").textContent = /connect/i.test(e.message) ? "Not connected" : "No answer";
+    sysTimer = setTimeout(sysTick, 3000); return;
+  }
+  if (sysOpen === key && !sysPaused && document.querySelector('nav button[data-tab="service"]').classList.contains("active"))
+    sysTimer = setTimeout(sysTick, 800);
+}
+function stat(sys, name, v) {
+  if (typeof v !== "number") return {min: null, max: null};
+  const s = (sysStats[sys] = sysStats[sys] || {}), o = (s[name] = s[name] || {min: v, max: v});
+  o.min = Math.min(o.min, v); o.max = Math.max(o.max, v); return o;
+}
+function paintSys(r) {
+  const sys = r.system, v = name => r.values[name] ? r.values[name].value : null;
+  const root = document.querySelector(`[data-panel="${sys}"]`); if (!root) return;
+  const vals = {};
+  for (const name in r.values) vals[name] = v(name);
+  if (sys === "air-suspension") {
+    if (vals.left != null && vals.right != null) vals.diff = vals.left - vals.right;
+    if (vals.battery != null) vals.battery = vals.battery / 1000;
+  }
+  for (const name in vals) stat(sys, name, vals[name]);
+  root.querySelectorAll(".meter").forEach(m => paintMeter(m, sys, m.dataset.m, vals[m.dataset.m]));
+  root.querySelectorAll(".mini").forEach(m => {
+    const name = m.dataset.m, val = vals[name];
+    m.querySelector("b").textContent = typeof val === "string" ? val.charAt(0).toUpperCase() + val.slice(1)
+      : fmt(val, name === "battery" || name === "motor_current" ? 1 : 0);
+    const em = m.querySelector("em"); const st = (sysStats[sys] || {})[name];
+    if (em && st) em.textContent = `max ${fmt(st.max, 1)}`;
+  });
+  if (sys === "windows") $("#winRaw").textContent = r.raw["window-status"] || Object.values(r.errors)[0] || "–";
+  $("#sysRaw").textContent = Object.entries(r.raw).map(([k, b]) => `${k}: ${b}`).join("\n") +
+    (Object.keys(r.errors).length ? "\n" + Object.entries(r.errors).map(([k, e]) => `${k}: ${e}`).join("\n") : "");
+  if (!$("#svcLive").hidden && svcCurrent && svcCurrent.system === sys) $("#svcLive").textContent = liveLine(sys, vals);
+}
+function liveLine(sys, vals) {
+  if (sys === "air-suspension") return `Live: left ${fmt(vals.left)} mm · right ${fmt(vals.right)} mm`;
+  if (sys === "parking-brake") return `Live: force ${fmt(vals.force)} N · motor ${fmt(vals.motor_current, 1)} A · switch ${vals.button ?? "–"}`;
+  return "";
+}
+function paintMeter(m, sys, name, val) {
+  const st = (sysStats[sys] || {})[name], b = m.querySelector(".mv b");
+  m.classList.toggle("stale", val == null);
+  tween(b, val);
+  m.querySelector(".mn").textContent = st ? fmt(st.min) : "–"; m.querySelector(".mx").textContent = st ? fmt(st.max) : "–";
+  if (val == null || !st) return;
+  let lo = Math.min(st.min, sys === "parking-brake" ? 0 : st.min), hi = Math.max(st.max, lo + 1);
+  const pad = Math.max((hi - lo) * 0.15, sys === "parking-brake" ? 200 : 10); lo -= pad; hi += pad;
+  const pct = x => ((x - lo) / (hi - lo) * 100).toFixed(2) + "%";
+  const sp = m.querySelector(".span"), now = m.querySelector(".now"), z = m.querySelector(".zero");
+  sp.style.left = pct(st.min); sp.style.width = ((st.max - st.min) / (hi - lo) * 100).toFixed(2) + "%";
+  now.style.left = pct(val); now.style.opacity = 1;
+  if (z) { z.style.left = pct(0); z.style.opacity = .7; }
+}
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function tween(el, to) {  // live values ease to their new number instead of jumping (brand motion rule)
+  if (to == null || typeof to !== "number") { el.textContent = to == null ? "–" : String(to); el._v = null; return; }
+  const from = el._v; el._v = to;
+  if (from == null || reduceMotion || from === to) { el.textContent = fmt(to); return; }
+  const t0 = performance.now(), d = 360;
+  const step = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3);
+    if (el._v !== to) return; el.textContent = fmt(from + (to - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
 }
 let rdList = [];
 async function loadReadings() {
@@ -690,7 +962,9 @@ async function openService(key) {
   const f = svcList.find(x => x.key === key); svcCurrent = f;
   $("#svcTitle").textContent = f.title; $("#svcSummary").textContent = f.summary;
   $("#svcModule").textContent = "Checking the car…"; $("#svcBefore").innerHTML = ""; $("#svcResult").innerHTML = "";
-  $("#svcGo").disabled = true; $("#svcGo").hidden = false; $("#svcCancel").textContent = "Cancel"; $("#svcDlg").showModal();
+  $("#svcGo").disabled = true; $("#svcGo").hidden = false; $("#svcCancel").textContent = "Cancel";
+  $("#svcLive").hidden = !(f.system && sysOpen === f.system && liveLine(f.system, {}));
+  $("#svcLive").textContent = "Live: waiting for the module…"; $("#svcDlg").showModal();
   let chk;
   try { chk = await api("/api/service/check", {key}); } catch (e) { $("#svcModule").textContent = e.message; return; }
   if (!chk.ok || !chk.runnable) { $("#svcModule").textContent = chk.message; return; }

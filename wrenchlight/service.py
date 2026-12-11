@@ -37,6 +37,8 @@ class Step:
     request: bytes
     timeout: float = 3.0
     what: str = ""
+    wait: float = 0.0     # seconds to wait after this step (e.g. let a valve stay open)
+    always: bool = False  # runs even if an earlier step failed (hand control back to the module)
 
 
 @dataclass(frozen=True)
@@ -51,10 +53,11 @@ class Function:
     steps: tuple[Step, ...] = ()
     status: str = "planned"
     backup_reads: tuple[bytes, ...] = ()
+    system: str = ""  # screen it belongs to: air-suspension, parking-brake, windows, engine, ...
 
     def to_dict(self) -> dict:
         return {"key": self.key, "group": self.group, "title": self.title, "summary": self.summary,
-                "risk": self.risk, "before": list(self.before), "status": self.status,
+                "risk": self.risk, "before": list(self.before), "status": self.status, "system": self.system,
                 "module": "all" if self.module == ALL_MODULES else modules.label(self.module)}
 
 
@@ -64,7 +67,12 @@ PARKED = "The car is parked, in P, with the handbrake on"
 CLEAR_WINDOW = "Nobody's hands or anything else are near the driver's window"
 
 # Trial functions Carl has approved to send (see `status` above).
-TRIAL_APPROVED: frozenset[str] = frozenset({"window-driver-open", "window-driver-close"})  # Carl, 2026-12-11
+# Carl, 2026-12-11: "just give me the things that I can control and I will go through them one
+# after each other" (he runs each himself; the check, confirmation and backup still come first).
+TRIAL_APPROVED: frozenset[str] = frozenset({
+    "window-driver-open", "window-driver-close", "window-passenger-open", "window-passenger-close",
+    "ehc-deflate-left", "ehc-deflate-right", "ehc-inflate-left", "ehc-inflate-right", "ehc-hand-back",
+    "emf-assembly-on", "emf-assembly-off"})
 
 # FRM (frm_70) STEUERN_FENSTERHEBER: "$30 InputOutputControlByLocalIdentifier $07 ShortTermAdjustment
 # $0A", arguments in order RICHTUNG_FH_FAT, ANSTEUER_ZEIT_FAT (x100 ms), RICHTUNG_FH_BFT,
@@ -73,8 +81,24 @@ TRIAL_APPROVED: frozenset[str] = frozenset({"window-driver-open", "window-driver
 # STATUS_FENSTERHEBER is the matching ReportCurrentState read: 30 0A 01.
 # PROVEN 2026-12-11: Carl ran open and close on his E70 and both worked. This confirms the $30
 # layout <LID> <control> <args in job order> on the FRM, the base for the other $30 jobs.
-FRM = 0x72
+FRM, EHC, EMF = 0x72, 0x38, 0x2A
 WINDOW_STATUS = bytes([0x30, 0x0A, 0x01])
+
+
+EHC_PULSE = 3  # seconds per press
+EHC_OUTPUTS = (0x11, 0x12, 0x13, 0x14)  # bag valve RL, bag valve RR, exhaust valve, compressor
+PARKED_NO_HANDBRAKE = "The car is parked in P on level ground"
+
+
+def _ehc_pulse(act: str, side: str) -> tuple:
+    bag = 0x11 if side == "left" else 0x12
+    other = 0x13 if act == "deflate" else 0x14  # exhaust valve to let air out, compressor to pump
+    on = lambda lid, what: Step(EHC, bytes([0x30, lid, 0x07, 0x01, 0x32]), 3.0, what)  # 0x32: 5 s if x100 ms
+    back = lambda lid, what: Step(EHC, bytes([0x30, lid, 0x00]), 3.0, what, always=True)
+    name = "exhaust valve" if act == "deflate" else "compressor"
+    return (on(bag, "Open the %s bag valve" % side),
+            Step(EHC, bytes([0x30, other, 0x07, 0x01, 0x32]), 3.0, "Switch on the " + name, wait=EHC_PULSE),
+            back(other, "Hand back the " + name), back(bag, "Hand back the %s bag valve" % side))
 
 
 def _window(direction: int, tenths: int = 10, passenger: bool = False) -> bytes:
@@ -116,14 +140,6 @@ FUNCTIONS: list[Function] = [
              "every time the battery is replaced.",
              "low", modules.DME, (IGNITION, "The new battery is the same type and size as the old one")),
     # --- component tests ----------------------------------------------
-    Function("emf-values", "component", "Parking brake: live values",
-             "Shows what the electric parking brake module sees: motor current, clamping force, "
-             "switch and position. Read-only.",
-             "low", 0x2A, (IGNITION,)),
-    Function("emf-release-apply", "component", "Parking brake: release and apply",
-             "Commands the parking brake motor to release or apply while you watch the values, to "
-             "find a sticking caliper, a weak motor or a bad switch.",
-             "medium", 0x2A, (IGNITION, "The car is on level ground, in P, with the wheels chocked")),
     # --- adaptations ---------------------------------------------------
     Function("egs-adapt-reset", "adaptation", "Reset gearbox adaptations",
              "Clears the shift adaptations the ZF 6HP has learned. Useful after a fluid change. "
@@ -142,11 +158,11 @@ FUNCTIONS: list[Function] = [
     Function("ehc-ride-height", "adaptation", "Calibrate rear ride height",
              "Calibrates the rear air suspension height sensors. Needs the car on level ground and "
              "a tape measure.",
-             "medium", 0x38, ("The car is on level ground, doors closed", IGNITION, CHARGER)),
+             "medium", 0x38, ("The car is on level ground, doors closed", IGNITION, CHARGER), system="air-suspension"),
     Function("window-init", "adaptation", "Initialise windows",
              "Teaches the windows their end positions again so one-touch and anti-trap work, after "
              "a battery disconnect or a regulator change.",
-             "low", 0x00, (IGNITION, "All doors closed")),
+             "low", 0x00, (IGNITION, "All doors closed"), system="windows"),
     # --- component tests ----------------------------------------------
     # Carl (2026-12-11): start with simple commands like the driver's window to prove the write path.
     Function("window-driver-open", "component", "Driver's window: open for 1 second",
@@ -154,46 +170,64 @@ FUNCTIONS: list[Function] = [
              "reads the window status. Proven on Carl's E70.",
              "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
              (Step(FRM, _window(0x01), 3.0, "Driver's window down for 1 s"),), "ready",
-             backup_reads=(WINDOW_STATUS,)),
+             backup_reads=(WINDOW_STATUS,), system="windows"),
     Function("window-driver-close", "component", "Driver's window: close for 1 second",
              "Moves the driver's window up for one second, with anti-trap protection on, then "
              "reads the window status.",
              "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
              (Step(FRM, _window(0x03), 3.0, "Driver's window up for 1 s"),), "ready",
-             backup_reads=(WINDOW_STATUS,)),
+             backup_reads=(WINDOW_STATUS,), system="windows"),
     Function("window-passenger-open", "component", "Passenger's window: open for 1 second",
              "Moves the front passenger's window down for one second, with anti-trap protection on, "
              "then reads the window status. Same BMW job as the driver's window.",
              "low", FRM, (IGNITION, "All doors closed", "Nobody's hands or anything else are near the passenger's window"),
              (Step(FRM, _window(0x01, passenger=True), 3.0, "Passenger's window down for 1 s"),), "trial",
-             backup_reads=(WINDOW_STATUS,)),
+             backup_reads=(WINDOW_STATUS,), system="windows"),
     Function("window-passenger-close", "component", "Passenger's window: close for 1 second",
              "Moves the front passenger's window up for one second, with anti-trap protection on, "
              "then reads the window status.",
              "low", FRM, (IGNITION, "All doors closed", "Nobody's hands or anything else are near the passenger's window"),
              (Step(FRM, _window(0x03, passenger=True), 3.0, "Passenger's window up for 1 s"),), "trial",
-             backup_reads=(WINDOW_STATUS,)),
-    # Air suspension (ehc_70, 0x38), Carl's first pick after the window. STEUERN_DIGITALSIGNALE
-    # ($30 <LID> $07 ShortTermAdjustment, args DIGITALWERT, ADJUSTMENT_TIME) on CTRL_BY_LOCAL_ID
-    # 0x11 bag valve RL, 0x12 bag valve RR, 0x13 exhaust valve, 0x14 compressor; then
-    # STEUERN_FREIGABE_ANSTEUERSIGNAL ($30 <LID> $00 ReturnControlToECU). Planned until the window
-    # trial proves the $30 byte order and the ADJUSTMENT_TIME unit is known; heights from $21 C0.
-    Function("ehc-deflate-left", "component", "Air suspension: let the left rear bag down",
-             "Opens the left bag valve and the exhaust valve while you watch the left ride height, "
-             "for a bag or line change. Stops the moment you let go, then hands levelling back.",
-             "medium", 0x38, (PARKED, "The car is on a lift or on stands, wheels off the ground",
-                              "Nobody is under the car")),
-    Function("ehc-deflate-right", "component", "Air suspension: let the right rear bag down",
-             "Same as the left, for the right rear bag.",
-             "medium", 0x38, (PARKED, "The car is on a lift or on stands, wheels off the ground",
-                              "Nobody is under the car")),
-    Function("ehc-inflate-left", "component", "Air suspension: pump up the left rear bag",
-             "Runs the compressor into the left bag while you watch the left ride height, after "
-             "fitting a new bag. Stops when you let go or the height is back to normal.",
-             "medium", 0x38, (PARKED, "Nobody is under the car", "The new bag and its line are fitted")),
-    Function("ehc-inflate-right", "component", "Air suspension: pump up the right rear bag",
-             "Same as the left, for the right rear bag.",
-             "medium", 0x38, (PARKED, "Nobody is under the car", "The new bag and its line are fitted")),
+             backup_reads=(WINDOW_STATUS,), system="windows"),
+    # Air suspension (ehc_70, 0x38). STEUERN_DIGITALSIGNALE: $30 <LID> $07 ShortTermAdjustment,
+    # args DIGITALWERT (1 = on), ADJUSTMENT_TIME; CTRL_BY_LOCAL_ID 0x11 bag valve RL, 0x12 bag valve RR,
+    # 0x13 exhaust valve, 0x14 compressor. STEUERN_FREIGABE_ANSTEUERSIGNAL: $30 <LID> $00
+    # ReturnControlToECU. Layout <LID> <ctrl> <args> proven by the window job on Carl's FRM.
+    # Each press runs for EHC_PULSE seconds, then always hands every output back to the module.
+    *[Function("ehc-%s-%s" % (act, side), "component",
+               "%s the %s rear bag" % ("Let down" if act == "deflate" else "Pump up", side),
+               ("Opens the %s bag valve and the exhaust valve for %d seconds, then hands control back."
+                if act == "deflate" else
+                "Runs the compressor into the %s bag for %d seconds, then hands control back.")
+               % (side, EHC_PULSE),
+               "medium", EHC,
+               (PARKED, "Nobody is under the car") + (("The car is on a lift or on stands",) if act == "deflate" else ()),
+               _ehc_pulse(act, side), "trial", system="air-suspension")
+      for act in ("deflate", "inflate") for side in ("left", "right")],
+    Function("ehc-hand-back", "component", "Hand levelling back to the module",
+             "Ends any valve or compressor control and lets the air suspension level itself again.",
+             "low", EHC, (PARKED,),
+             tuple(Step(EHC, bytes([0x30, lid, 0x00]), 3.0, "Hand back output 0x%02X" % lid, always=True)
+                   for lid in EHC_OUTPUTS), "trial", system="air-suspension"),
+    # Parking brake (emf_70, 0x2A). BMW's module has no plain "apply" or "release" job; the
+    # switch does that, and the screen shows the force live while you use it. What it does have:
+    # STEUERN_MONTAGE_POS ($31 StartRoutineByLocalIdentifier $20) drives the actuator to its
+    # assembly (fully released) position; STEUERN_MONTAGE_MODE ($31 $21, arg 1 = on, 0 = off)
+    # keeps it there so it can't be applied while you work on cables or pads.
+    Function("emf-assembly-on", "component", "Release fully for work (assembly mode on)",
+             "Drives the parking brake to its fully released assembly position and keeps it there, "
+             "so cables, shoes or the actuator can be worked on. The switch won't apply it until "
+             "assembly mode is turned off.",
+             "medium", EMF, (PARKED_NO_HANDBRAKE, "Wheels chocked"),
+             (Step(EMF, bytes([0x31, 0x21, 0x01]), 3.0, "Assembly mode on"),
+              Step(EMF, bytes([0x31, 0x20]), 10.0, "Drive to the assembly position")), "trial",
+             system="parking-brake"),
+    Function("emf-assembly-off", "component", "Finish work (assembly mode off)",
+             "Turns assembly mode off so the parking brake works normally again. Pull the switch "
+             "afterwards to apply it and watch the force.",
+             "low", EMF, (PARKED_NO_HANDBRAKE, "Wheels chocked", "The work on the brake is finished"),
+             (Step(EMF, bytes([0x31, 0x21, 0x00]), 3.0, "Assembly mode off"),), "trial",
+             system="parking-brake"),
     # --- coding --------------------------------------------------------
     Function("coding-backup", "coding", "Back up module coding",
              "Reads and saves the coding of every module, so any later change can be put back. "
@@ -281,8 +315,8 @@ class Runner:
         results = []
         stop = False
         for step in f.steps:
-            if stop:
-                break
+            if stop and not step.always:
+                continue
             targets = [int(m["address"], 16) for m in found] if step.module == ALL_MODULES else [step.module]
             permit = frozenset({step.request[0]})
             for addr in targets:
@@ -297,6 +331,8 @@ class Runner:
                     if step.module != ALL_MODULES:
                         stop = True
                 results.append(r)
+            if step.wait and not stop:
+                time.sleep(step.wait)
         self.checked.pop(key, None)  # a second run needs a fresh check
         out = {"ok": all(r["ok"] for r in results), "results": results, "backup": backup}
         if f.status == "trial":  # keep the evidence: what was sent, what came back, status after

@@ -1,0 +1,109 @@
+"""Live values for the system screens (air suspension, parking brake, windows).
+
+Reads only: KWP $21/$22 and $30 <id> $01 (ReportCurrentState), all from BMW's job notes for the
+E70 modules (see bmwjobs.py for the sources). Every answer keeps its raw bytes next to the
+decoded number, because the byte layout is BMW's job text, not yet a capture from Carl's car.
+Numbers are decoded as big-endian 16-bit words; force can be negative (signed), the rest not.
+"""
+from __future__ import annotations
+
+from .bmwjobs import ReadError
+
+EHC, EMF, FRM = 0x38, 0x2A, 0x72
+
+
+def _u16(b: bytes, i: int) -> int | None:
+    return (b[i] << 8 | b[i + 1]) if len(b) >= i + 2 else None
+
+
+def _s16(b: bytes, i: int) -> int | None:
+    v = _u16(b, i)
+    return v - 0x10000 if v is not None and v >= 0x8000 else v
+
+
+def _data(req: bytes, ans: bytes) -> bytes:
+    """Strip the positive-answer header that echoes the request: 61 LID / 62 ID ID / 70 LID 01 / 71 ID."""
+    if len(ans) >= 3 and ans[0] == 0x7F:
+        raise ReadError("Module refused (NRC %02X)" % ans[2])
+    if not ans or ans[0] != req[0] + 0x40:
+        raise ReadError("Unexpected answer: %s" % ans.hex(" ").upper())
+    n = {0x21: 1, 0x22: 2, 0x30: 2}.get(req[0], 1)
+    if ans[1:1 + n] != req[1:1 + n]:
+        raise ReadError("Answer is for another identifier")
+    return bytes(ans[1 + n:])
+
+
+# (key, label, request, decoder -> dict of name: (value, unit))
+def _heights(d: bytes) -> dict:
+    return {"left": (_u16(d, 0), "mm"), "right": (_u16(d, 2), "mm"),
+            "battery": (_u16(d, 4), "mV"), "sensor_left": (_u16(d, 6), "mV"), "sensor_right": (_u16(d, 8), "mV")}
+
+
+def _force(d: bytes) -> dict:
+    return {"force": (_s16(d, 0), "N")}
+
+
+def _force_sensor(d: bytes) -> dict:
+    return {"sensor_mv": (_u16(d, 0), "mV"), "sensor_force": (_s16(d, 2), "N")}
+
+
+def _motor(d: bytes) -> dict:
+    v = _u16(d, 0)
+    return {"motor_current": (None if v is None else round(v / 10, 1), "A")}
+
+
+def _button(d: bytes) -> dict:
+    v = d[0] if d else None
+    return {"button": ({0: "neutral", 1: "pulled", 2: "pressed"}.get(v, "other") if v is not None else None, "")}
+
+
+def _count(name, unit=""):
+    def f(d: bytes) -> dict:
+        return {name: (_u16(d, 0) if len(d) < 4 else (d[0] << 24 | d[1] << 16 | d[2] << 8 | d[3]), unit)}
+    return f
+
+
+def _signed(name):
+    return lambda d: {name: (_s16(d, 0), "N")}
+
+
+def _window(d: bytes) -> dict:
+    # STATUS_FENSTERHEBER: first bytes are bit flags; Carl's captures 2026-12-11 after "open"
+    # read 01 0E..., after "close" 00 37.... Layout not decoded yet; raw shown.
+    return {}
+
+
+SYSTEMS: dict[str, list[tuple[str, int, bytes, object]]] = {
+    "air-suspension": [
+        ("heights", EHC, bytes([0x21, 0xC0]), _heights),
+    ],
+    "parking-brake": [
+        ("force", EMF, bytes([0x22, 0x00, 0x16]), _force),
+        ("force-sensor", EMF, bytes([0x30, 0x19, 0x01]), _force_sensor),
+        ("motor", EMF, bytes([0x30, 0x31, 0x01]), _motor),
+        ("button", EMF, bytes([0x30, 0x30, 0x01]), _button),
+        ("reached", EMF, bytes([0x22, 0x00, 0x01]), _signed("reached")),
+        ("last-apply", EMF, bytes([0x22, 0x00, 0x15]), _signed("last_apply")),
+        ("last-release", EMF, bytes([0x22, 0x00, 0x14]), _signed("last_release")),
+        ("applies", EMF, bytes([0x22, 0x00, 0x19]), _count("applies")),
+        ("emergency", EMF, bytes([0x22, 0x00, 0x20]), _count("emergency_releases")),
+    ],
+    "windows": [
+        ("window-status", FRM, bytes([0x30, 0x0A, 0x01]), _window),
+    ],
+}
+
+
+def live(link, system: str) -> dict:
+    if system not in SYSTEMS:
+        raise ValueError("Unknown system %r" % system)
+    values, raw, errors = {}, {}, {}
+    for key, addr, req, dec in SYSTEMS[system]:
+        try:
+            ans = link.kwp(addr, req, 1.5)
+            raw[key] = ans.hex(" ").upper()
+            for name, (v, unit) in dec(_data(req, ans)).items():
+                values[name] = {"value": v, "unit": unit}
+        except (ReadError, OSError) as e:
+            errors[key] = str(e) or "no answer"
+    return {"system": system, "values": values, "raw": raw, "errors": errors}

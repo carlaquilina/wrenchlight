@@ -38,6 +38,12 @@ OBD_FUNCTIONAL = 0x33
 LogFn = Callable[[str, str], None]
 
 
+def is_report_state(payload: bytes) -> bool:
+    """KWP $30 <local id> $01 is InputOutputControl "ReportCurrentState": it only reports a value
+    (force sensor, motor current, window status) and drives nothing, so it counts as a read."""
+    return len(payload) == 3 and payload[0] == 0x30 and payload[2] == 0x01
+
+
 class GuardError(PermissionError):
     pass
 
@@ -63,7 +69,7 @@ class Link:
         if sid in ALWAYS_BLOCKED:
             raise GuardError("Service 0x%02X (reprogramming) is never allowed" % sid)
         allowed = (sid in READ_ONLY_SERVICES or (sid == CLEAR_SERVICE and allow_clear)
-                   or (permit is not None and sid in permit))
+                   or is_report_state(payload) or (permit is not None and sid in permit))
         if not allowed:
             raise GuardError("Service 0x%02X blocked by read-only guard" % sid)
         with self.lock:
@@ -73,7 +79,8 @@ class Link:
                 # The THOR sometimes drops the TCP connection mid-session ("Broken pipe").
                 # A read is safe to repeat, so reconnect once and ask again. Anything that
                 # changes the car is never repeated automatically.
-                if isinstance(e, TimeoutError) or sid not in READ_ONLY_SERVICES or not self._reopen():
+                if (isinstance(e, TimeoutError) or not (sid in READ_ONLY_SERVICES or is_report_state(payload))
+                        or not self._reopen()):
                     raise
                 self.log("info", "Connection dropped (%s); reconnected, asking again" % (e or type(e).__name__))
                 return self._kwp(target, payload, timeout)

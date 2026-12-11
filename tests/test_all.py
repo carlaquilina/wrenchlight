@@ -368,6 +368,49 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bmwjobs.read_data(bytes.fromhex("30 11 07 01"), bytes.fromhex("70 11"))
 
+    def test_system_screens_read_only_and_decode(self):
+        from wrenchlight import links, systems
+        for sysname, jobs in systems.SYSTEMS.items():
+            for key, addr, req, dec in jobs:
+                self.assertTrue(req[0] in (0x21, 0x22) or links.is_report_state(req), key)
+
+        class Fake:
+            def kwp(self, addr, req, timeout=2.0):
+                if req == bytes([0x21, 0xC0]):
+                    return bytes.fromhex("61 C0 02 00 01 FC 30 C0 13 7E 13 8A")
+                if req == bytes([0x22, 0x00, 0x16]):
+                    return bytes.fromhex("62 00 16 FF D8")  # -40 N
+                if req == bytes([0x30, 0x31, 0x01]):
+                    return bytes.fromhex("70 31 01 00 44")
+                if req == bytes([0x30, 0x30, 0x01]):
+                    return bytes.fromhex("70 30 01 01")
+                return bytes([0x7F, req[0], 0x12])
+        r = systems.live(Fake(), "air-suspension")
+        self.assertEqual(r["values"]["left"]["value"], 512)
+        self.assertEqual(r["values"]["right"]["value"], 508)
+        self.assertEqual(r["values"]["battery"]["value"], 12480)
+        r = systems.live(Fake(), "parking-brake")
+        self.assertEqual(r["values"]["force"], {"value": -40, "unit": "N"})
+        self.assertEqual(r["values"]["motor_current"]["value"], 6.8)
+        self.assertEqual(r["values"]["button"]["value"], "pulled")
+        self.assertIn("applies", r["errors"])
+
+    def test_system_controls_hand_back_and_stay_confirmed(self):
+        from wrenchlight import service
+        for k in ("ehc-deflate-left", "ehc-inflate-right", "ehc-hand-back", "emf-assembly-on", "window-passenger-open"):
+            f = service.BY_KEY[k]
+            self.assertIn(k, service.TRIAL_APPROVED)
+            self.assertTrue(f.system)
+            self.assertTrue(f.before, k)  # the safety list is always shown
+        for k in ("ehc-deflate-left", "ehc-inflate-right"):
+            steps = service.BY_KEY[k].steps
+            backs = [s for s in steps if s.always]
+            self.assertEqual(len(backs), 2, k)
+            self.assertTrue(all(s.request[2] == 0x00 for s in backs))
+        for f in service.FUNCTIONS:
+            for st in f.steps:
+                self.assertNotIn(st.request[0], (0x34, 0x35, 0x36, 0x37, 0x2E, 0x3B), f.key)
+
     def test_ehc_valve_jobs_never_approved(self):
         from wrenchlight import bmwjobs
         for k in bmwjobs.APPROVED_READS:
@@ -394,7 +437,7 @@ class EvidenceTests(unittest.TestCase):
         from wrenchlight import modules
         self.assertEqual(modules.BY_ADDRESS[bmwjobs.EMF].short, "EMF")
         self.assertEqual(modules.BY_ADDRESS[bmwjobs.FRM].short, "FRM")
-        self.assertEqual(service.BY_KEY["emf-values"].module, 0x2A)
+        self.assertEqual(service.BY_KEY["emf-assembly-on"].module, 0x2A)
 
 
 class FlowMixin:

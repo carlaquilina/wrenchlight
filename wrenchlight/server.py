@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, backup as backup_mod, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share
+from . import __version__, backup as backup_mod, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share, systems
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -170,6 +170,8 @@ class Handler(BaseHTTPRequestHandler):
                 keys = q.get("keys", [""])[0]
                 return self._json({"values": self._need_diag().live(keys.split(",") if keys else None,
                                                                    q.get("all", ["0"])[0] == "1")})
+            if u.path == "/api/system-live":
+                return self._json(systems.live(self._need_diag().link, q.get("system", [""])[0]))
             if u.path == "/api/misfires":
                 return self._json(self._need_diag().misfires())
             if u.path == "/api/service":
