@@ -44,14 +44,16 @@ final class Updater: ObservableObject {
         guard !started else { return }
         started = true
         Task { await check() }
-        timer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { _ in
+        // Carl wants new versions picked up within minutes. The manifest is a tiny static file.
+        timer = Timer.scheduledTimer(withTimeInterval: 5 * 60, repeats: true) { _ in
             Task { await Updater.shared.check() }
         }
     }
 
     /// Called when the car connection changes, so a waiting update installs after disconnecting.
     func connectionChanged(connected: Bool) {
-        if !connected, case .ready = state { install() }
+        if !connected, case .ready = state { install(); return }
+        if !connected { Task { await check() } }  // e.g. back on a network with internet
     }
 
     func check() async {

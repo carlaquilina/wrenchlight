@@ -61,6 +61,10 @@ final class Updater {
         if (!newer(version, current)) return null;
         JSONObject apk = m.getJSONObject("android");
         File f = ApkProvider.file(a);
+        if (f.exists()) {  // already downloaded on an earlier check: don't fetch it again
+            PackageInfo have = a.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
+            if (have != null && version.equals(have.versionName) && apk.getString("sha256").equalsIgnoreCase(sha256(f))) return version;
+        }
         download(apk.getString("url"), f, apk.getString("sha256"));
         PackageInfo info = a.getPackageManager().getPackageArchiveInfo(f.getPath(), 0);
         if (info == null || !a.getPackageName().equals(info.packageName) || !version.equals(info.versionName)) {
@@ -70,16 +74,24 @@ final class Updater {
         return version;
     }
 
+    private static volatile String declined, showing;
+
     static void offer(final Activity a, final String version, final Busy busy) {
         if (a.isFinishing()) return;
-        if (busy.busy()) return;  // never interrupt a diagnosis; we ask again next start
-        new AlertDialog.Builder(a)
+        if (busy.busy()) return;  // never interrupt a diagnosis; the next check asks again
+        if (version.equals(declined) || version.equals(showing)) return;  // "Later" waits until the next start
+        showing = version;
+        AlertDialog d = new AlertDialog.Builder(a)
             .setTitle("Update Wrenchlight")
             .setMessage("Version " + version + " is ready. Install it now? Wrenchlight will restart.")
             .setPositiveButton("Install", new DialogInterface.OnClickListener() {
                 public void onClick(DialogInterface d, int w) { install(a); } })
-            .setNegativeButton("Later", null)
-            .show();
+            .setNegativeButton("Later", new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface d, int w) { declined = version; } })
+            .create();
+        d.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            public void onDismiss(DialogInterface x) { showing = null; } });
+        d.show();
     }
 
     static void install(Activity a) {
@@ -129,5 +141,16 @@ final class Updater {
         StringBuilder hex = new StringBuilder();
         for (byte b : md.digest()) hex.append(String.format("%02x", b));
         if (!hex.toString().equalsIgnoreCase(sha256)) { f.delete(); throw new SecurityException("download checksum mismatch"); }
+    }
+
+    private static String sha256(File f) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new java.io.FileInputStream(f)) {
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0;) md.update(buf, 0, n);
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte b : md.digest()) hex.append(String.format("%02x", b));
+        return hex.toString();
     }
 }
