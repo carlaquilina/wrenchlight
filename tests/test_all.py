@@ -184,7 +184,7 @@ class ServiceTests(unittest.TestCase):
         from wrenchlight import bmwjobs
         self.assertTrue(bmwjobs.APPROVED_READS)
         for k in bmwjobs.APPROVED_READS:
-            self.assertEqual(bmwjobs.BY_KEY[k].request[0], 0x22, k)
+            self.assertIn(bmwjobs.BY_KEY[k].request[0], (0x21, 0x22), k)
         self.assertNotIn("dme-battery-register", bmwjobs.APPROVED_READS)
         with tempfile.TemporaryDirectory() as d:
             r = bmwjobs.run_read(self.runner.diag.link, "dme-battery-pm1", d)  # simulator: synthetic
@@ -269,6 +269,20 @@ class EvidenceTests(unittest.TestCase):
             bmwjobs.read_data(req, bytes.fromhex("7F 22 31"))
         with self.assertRaisesRegex(bmwjobs.ReadError, "identifier 0014"):
             bmwjobs.read_data(req, bytes.fromhex("62 00 14 00 00"))
+        lreq = bytes.fromhex("21 C0")
+        self.assertEqual(bmwjobs.read_data(lreq, bytes.fromhex("61 C0 01 F4")), bytes.fromhex("01 F4"))
+        with self.assertRaisesRegex(bmwjobs.ReadError, "NRC 12"):
+            bmwjobs.read_data(lreq, bytes.fromhex("7F 21 12"))
+        with self.assertRaisesRegex(bmwjobs.ReadError, "identifier C1"):
+            bmwjobs.read_data(lreq, bytes.fromhex("61 C1 00"))
+        with self.assertRaises(ValueError):
+            bmwjobs.read_data(bytes.fromhex("30 11 07 01"), bytes.fromhex("70 11"))
+
+    def test_ehc_valve_jobs_never_approved(self):
+        from wrenchlight import bmwjobs
+        for k in bmwjobs.APPROVED_READS:
+            self.assertNotIn(bmwjobs.BY_KEY[k].request[0], (0x2E, 0x30, 0x31, 0x3B, 0x3D), k)
+        self.assertIn("ehc-heights", bmwjobs.APPROVED_READS)
 
     def test_job_table(self):
         from wrenchlight import bmwjobs, service

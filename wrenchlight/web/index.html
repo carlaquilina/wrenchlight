@@ -57,6 +57,7 @@ tr.pick { cursor: pointer; } tr.pick:hover td { background: var(--bg); }
 .tag.now { color: var(--bad); border-color: var(--bad); }
 .tag.mil { color: var(--warn); border-color: var(--warn); }
 .empty { color: var(--muted); padding: 10px 0; }
+.rd-sys { font-size: 13px; font-weight: 600; color: var(--muted); margin: 14px 0 2px; }
 .svc { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); }
 .svc:first-of-type { border-top: 0; }
 .svc p { margin: 4px 0 0; color: var(--muted); }
@@ -360,8 +361,8 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
       <p class="hint" style="margin-bottom:0">These change things in the car, so each one checks the module first, asks you to confirm, and saves a backup before it sends anything. Only proven commands are ever sent to the car. Functions marked "Coming soon" are listed so you can see what's next; they can't run until their commands are proven.</p>
     </div>
     <div class="card" id="rdCard" hidden>
-      <h2>Battery and parking brake readings</h2>
-      <p class="hint">Read-only. These requests come from BMW's own job notes for your modules and haven't been checked on a real E70 yet, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded once we know the layout.</p>
+      <h2>Module readings</h2>
+      <p class="hint">Read-only: battery, parking brake, air suspension, engine adaptations, transfer case and key battery. These requests come from BMW's own job notes for your modules and haven't been checked on a real E70 yet, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded once we know the layout.</p>
       <div class="row" style="margin:8px 0"><button class="btn" id="rdAll">Read all</button></div>
       <div id="rdList"></div>
     </div>
@@ -649,8 +650,11 @@ async function loadService() {
 let rdList = [];
 async function loadReadings() {
   try { rdList = (await api("/api/readings")).readings; } catch (e) { return; }
+  const order = [...new Set(rdList.map(r => r.sgbd))];
+  rdList.sort((a, b) => order.indexOf(a.sgbd) - order.indexOf(b.sgbd));
   $("#rdCard").hidden = !rdList.length;
-  $("#rdList").innerHTML = rdList.map(r => `<div class="svc"><div>
+  const SYS = {n62_tue2: "Engine (DME)", emf_70: "Parking brake (EMF)", ehc_70: "Air suspension (EHC)", vgsg70: "Transfer case (xDrive)", cas: "Keys (CAS)"};
+  $("#rdList").innerHTML = rdList.map((r, i) => (i === 0 || rdList[i - 1].sgbd !== r.sgbd ? `<h3 class="rd-sys">${esc(SYS[r.sgbd] || r.sgbd)}</h3>` : "") + `<div class="svc"><div>
       <b>${esc(r.what)}</b> <span class="hint">${esc(r.sgbd)} · 0x${r.address} · <code>${esc(r.request)}</code></span>
       <p class="mono" id="rd-${r.key}"></p></div>
       <button class="btn" data-rd="${r.key}">Read</button></div>`).join("");

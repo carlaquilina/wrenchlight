@@ -73,6 +73,7 @@ def _b(text: str) -> bytes:
 
 
 DME, DSC, EMF, KOMBI, FRM, IHKA = 0x12, 0x29, 0x2A, 0x60, 0x72, 0x78
+VGSG, EHC, CAS = 0x19, 0x38, 0x40
 
 JOBS: list[Job] = [
     # --- DME n62_tue2 (ME9.2.3): battery --------------------------------------------
@@ -147,6 +148,59 @@ JOBS: list[Job] = [
     Job("smc-info-memory", "frm_70", FRM, "IS_LESEN_SMC_L_LEAR", None, SGBD_DERIVED,
         "BMWDB '$A6 LINGateway $22 $2000' (gateway framing not documented)",
         "The headlight motor's own info memory (left; _R_ for right)"),
+    # --- EHC ehc_70: rear air suspension (no pressure sensors; heights only) ----------
+    Job("ehc-heights", "ehc_70", EHC, "STATUS_ANALOGWERTE", _b("21 C0"), SGBD_DERIVED,
+        "BMWDB job description '$21 ReadDataByLocalIdentifier $C0'",
+        "Air suspension: rear left and right ride height, battery and sensor supply voltage",
+        ("STAT_ANALOG_RL: mm", "STAT_ANALOG_RR: mm", "STAT_ANALOG_U_KL30: mV",
+         "STAT_ANALOG_USENS1: mV", "STAT_ANALOG_USENS2: mV")),
+    Job("ehc-filters", "ehc_70", EHC, "STATUS_FILTERWERTE", _b("21 C1"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier $C1'",
+        "Air suspension: filtered heights the levelling works from",
+        ("STAT_FASTFILTER_RL / _RR", "STAT_SLOWFILTER_RL / _RR", "STAT_A_QUER")),
+    Job("ehc-controller", "ehc_70", EHC, "STATUS_REGLERWERTE", _b("21 C2"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier $C2'",
+        "Air suspension: what the levelling is doing now (mode, ignition, doors, speed, command per side)",
+        ("STAT_STATE_MODE", "STAT_STATE_CMD_LEFT", "STAT_STATE_CMD_RIGHT", "STAT_STATE_SPEED")),
+    Job("ehc-plausibility", "ehc_70", EHC, "STATUS_PLAUSIWERTE", _b("21 C3"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier $C3'",
+        "Air suspension: how long it has been levelling, one-sided levelling time, height change per side",
+        ("STAT_PLAUS_CTRLACTIVITY_TIME: x30 ms", "STAT_PLAUS_CTRL1SIDE_TIME: x30 ms",
+         "STAT_PLAUS_HL_DELTA: mm", "STAT_PLAUS_HR_DELTA: mm")),
+    Job("ehc-leak", "ehc_70", EHC, "GROBLECK_LESEN", _b("22 10 01"), SGBD_DERIVED,
+        "BMWDB '$22 ReadDataByCommonIdentifier $1001 Grobleck'",
+        "Air suspension: big-leak record", ("BYTE1", "BYTE2", "BYTE3")),
+    # --- DME n62_tue2: adaptations (read-only) -------------------------------------
+    Job("dme-cam-adaptation", "n62_tue2", DME, "STATUS_NOCKENWELLE_ADAPTION", _b("22 40 06"), SGBD_DERIVED,
+        "BMWDB job description '0x224006'", "VANOS: learned intake and exhaust cam stop positions",
+        ("STAT_VSEADP_WERT / STAT_VSEADP2_WERT (intake, banks 1/2)",
+         "STAT_VSAADP_WERT / STAT_VSAADP2_WERT (exhaust, banks 1/2)")),
+    Job("dme-idle-adjust", "n62_tue2", DME, "STATUS_LL_ABGLEICH", _b("22 5F F0"), SGBD_DERIVED,
+        "BMWDB job description '0x225FF0'", "Idle speed offsets (normal, A/C, low battery, in gear)",
+        ("STAT_DNLLMV_WERT: -128..127 rpm", "STAT_DNSACMV_WERT: rpm", "STAT_DNSLBV_WERT: rpm",
+         "STAT_DNFSACMV_WERT: rpm", "STAT_DNFSMV_WERT: rpm")),
+    # --- VGSG vgsg70: xDrive transfer case ------------------------------------------
+    Job("vgsg-clutch", "vgsg70", VGSG, "STATUS_KUPPLUNG", _b("21 01"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier LID01'", "Transfer case: status and error flags",
+        ("STAT_ERR_INFO_DXC_WERT", "STAT_STATUS_INFO_DXC_WERT")),
+    Job("vgsg-actuator", "vgsg70", VGSG, "STATUS_VG_AKTUATOR_POSITION", _b("21 03"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier LID03'", "Transfer case: actuator position",
+        ("STAT_AKTUATOR_POSITION_WERT",)),
+    Job("vgsg-oil-temp", "vgsg70", VGSG, "STATUS_VG_OEL_TEMP", _b("21 06"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier LID06'", "Transfer case: oil temperature",
+        ("STAT_OEL_TEMP_WERT",)),
+    Job("vgsg-clutch-load", "vgsg70", VGSG, "STATUS_T_BELASTUNG_KUPPLUNG", _b("21 07"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier LID07'", "Transfer case: clutch heat load",
+        ("STAT_THERMISCHE_BELASTUNG_KUPPLUNG_WERT",)),
+    Job("vgsg-clutch-wear", "vgsg70", VGSG, "STATUS_LT_LAMELLEN_INTEGRATOREN", _b("21 1F"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier LID1F'", "Transfer case: lifetime clutch plate wear counters",
+        ("STAT_LT_LAMELLE_1_WERT", "STAT_LT_LAMELLE_2_WERT", "STAT_LT_LAMELLE_3_WERT")),
+    Job("vgsg-calibration", "vgsg70", VGSG, "STATUS_KALIBRIERUNG", _b("21 21"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier LID21'", "Transfer case: calibration status",
+        ("STAT_KALIB_INFO_WERT",)),
+    # --- CAS ---------------------------------------------------------------------
+    Job("cas-key-battery", "cas", CAS, "STATUS_SCHLUESSEL_BATTERIEZUSTAND", _b("21 22"), SGBD_DERIVED,
+        "BMWDB '$21 ReadDataByLocalIdentifier LocalIdentifier $22' (1 byte)", "Remote key battery state"),
 ]
 
 BY_KEY = {j.key: j for j in JOBS}
@@ -167,25 +221,33 @@ class ReadError(RuntimeError):
 
 
 def read_data(request: bytes, response: bytes) -> bytes:
-    """Validate a KWP2000 ReadDataByCommonIdentifier ($22) answer and return its data bytes.
+    """Validate a KWP2000 read answer and return its data bytes.
 
-    ISO 14230-3: the positive answer is 0x62 followed by the 2-byte identifier that was asked
-    for, then the record. A negative answer is 7F 22 NRC. Nothing here decides what the data
-    bytes mean: that needs a capture from the target module."""
-    if len(request) != 3 or request[0] != 0x22:
-        raise ValueError("not a $22 request: %s" % request.hex(" "))
-    if len(response) >= 3 and response[0] == 0x7F and response[1] == 0x22:
+    ISO 14230-3: $22 ReadDataByCommonIdentifier answers 0x62 + the 2-byte identifier asked for;
+    $21 ReadDataByLocalIdentifier answers 0x61 + the 1-byte local identifier. A negative answer
+    is 7F <service> NRC. Nothing here decides what the data bytes mean: that needs a capture
+    from the target module."""
+    if request[:1] == b"\x22" and len(request) == 3:
+        n = 2
+    elif request[:1] == b"\x21" and len(request) == 2:
+        n = 1
+    else:
+        raise ValueError("not a $21 or $22 request: %s" % request.hex(" "))
+    sid = request[0]
+    if len(response) >= 3 and response[0] == 0x7F and response[1] == sid:
         raise ReadError("Module refused the read (NRC %02X)" % response[2])
-    if len(response) < 3 or response[0] != 0x62:
+    if len(response) < 1 + n or response[0] != sid + 0x40:
         raise ReadError("Unexpected answer: %s" % response.hex(" ").upper())
-    if response[1:3] != request[1:3]:
-        raise ReadError("Answer is for identifier %s, not %s" % (response[1:3].hex().upper(), request[1:3].hex().upper()))
-    return bytes(response[3:])
+    if response[1:1 + n] != request[1:1 + n]:
+        raise ReadError("Answer is for identifier %s, not %s" % (response[1:1 + n].hex().upper(), request[1:1 + n].hex().upper()))
+    return bytes(response[1 + n:])
 
 
 # Carl approved these reads on 2026-12-01 ("Yes, reads only"): $22 requests taken from BMW's
 # job notes, shown as raw bytes until a capture from his car confirms how to decode them.
-APPROVED_READS = tuple(j.key for j in JOBS if j.read_only and j.request[0] == 0x22)
+# 2026-12-11: extended to $21 local-identifier reads (EHC, VGSG, CAS) for ProTool parity; still
+# read services only, never $30 (InputOutputControl can drive outputs).
+APPROVED_READS = tuple(j.key for j in JOBS if j.read_only and j.request[0] in (0x21, 0x22))
 CAPTURE_DIR = os.path.expanduser("~/Wrenchlight/captures")
 
 
