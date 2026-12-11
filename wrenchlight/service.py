@@ -63,8 +63,8 @@ CHARGER = "A battery charger is connected (the battery must not drop below 12.5 
 PARKED = "The car is parked, in P, with the handbrake on"
 CLEAR_WINDOW = "Nobody's hands or anything else are near the driver's window"
 
-# Trial functions Carl has approved to send (see `status` above). Empty until he says yes.
-TRIAL_APPROVED: frozenset[str] = frozenset()
+# Trial functions Carl has approved to send (see `status` above).
+TRIAL_APPROVED: frozenset[str] = frozenset({"window-driver-open", "window-driver-close"})  # Carl, 2026-12-11
 
 # FRM (frm_70) STEUERN_FENSTERHEBER: "$30 InputOutputControlByLocalIdentifier $07 ShortTermAdjustment
 # $0A", arguments in order RICHTUNG_FH_FAT, ANSTEUER_ZEIT_FAT (x100 ms), RICHTUNG_FH_BFT,

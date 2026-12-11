@@ -1,2 +1,2 @@
 """Wrenchlight: read-only diagnostics for E-series BMWs over a WiFi adapter."""
-__version__ = "0.6.0"
+__version__ = "0.6.1"

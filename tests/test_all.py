@@ -210,12 +210,13 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(f.steps[0].request, bytes.fromhex("30 0A 07 01 0A 00 00 00"))
         self.assertEqual(self.service.BY_KEY["window-driver-close"].steps[0].request,
                          bytes.fromhex("30 0A 07 03 0A 00 00 00"))
-        self.assertFalse(self.runner.check("window-driver-open")["runnable"])
-        with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
-            self.runner.run("window-driver-open", "window-driver-open")
         old = self.service.TRIAL_APPROVED
-        self.service.TRIAL_APPROVED = frozenset({"window-driver-open"})
         try:
+            self.service.TRIAL_APPROVED = frozenset()
+            self.assertFalse(self.runner.check("window-driver-open")["runnable"])
+            with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+                self.runner.run("window-driver-open", "window-driver-open")
+            self.service.TRIAL_APPROVED = frozenset({"window-driver-open"})
             with tempfile.TemporaryDirectory() as d:
                 self.runner.backup_dir = d
                 self.assertTrue(self.runner.check("window-driver-open")["runnable"])
