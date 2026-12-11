@@ -159,6 +159,45 @@ details summary { cursor: pointer; }
 .ver { font: 500 11px var(--mono); color: var(--muted); margin-left: -8px; }
 @media (max-width: 560px) { header .ro { display: none; } }
 @media (prefers-reduced-motion: reduce) { .chip, .bus::before { animation: none; } .dot.busy::after { animation: none; } }
+/* Saved scan reports */
+.rlist { display: flex; flex-direction: column; gap: 6px; }
+.ritem { all: unset; box-sizing: border-box; cursor: pointer; display: flex; gap: 10px; align-items: center; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid var(--line); animation: wl-in 220ms cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(min(var(--i, 0), 8) * 30ms);
+  transition: border-color 120ms cubic-bezier(.2,.8,.2,1), background-color 120ms cubic-bezier(.2,.8,.2,1); }
+.ritem:hover { background: var(--bg); } .ritem:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ritem.active { border-color: var(--accent); }
+.ritem b { display: block; font-size: 13px; } .ritem small { color: var(--muted); font-size: 12px; }
+.ritem > span { flex: 1; min-width: 0; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 12px 0 4px; }
+.stat { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.stat .v { font: 700 22px var(--mono); font-variant-numeric: tabular-nums; }
+.stat .n { font-size: 12px; color: var(--muted); }
+.stat.warn .v { color: var(--warn); } .stat.ok .v { color: var(--ok); }
+.rmod { border-top: 1px solid var(--line); padding: 14px 0 4px; }
+.rmod h3 { margin: 0 0 6px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+.rmod h3 .hint { font-weight: 400; font-size: 12px; margin: 0; }
+.rfault { display: grid; grid-template-columns: 74px 1fr; gap: 4px 12px; padding: 8px 0; }
+.rfault + .rfault { border-top: 1px dashed var(--line); }
+.rfault .desc { margin: 2px 0; } .rfault .desc.none { color: var(--muted); }
+.rfault .acts { display: flex; gap: 14px; font-size: 12px; margin-top: 4px; }
+.rfault .acts button { all: unset; cursor: pointer; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.rfault textarea { width: 100%; font: inherit; padding: 7px 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); min-height: 64px; margin-top: 6px; }
+.mine { font-size: 11px; color: var(--accent); border: 1px solid var(--accent); border-radius: 99px; padding: 0 6px; margin-right: 4px; }
+.offline { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--muted); background: var(--bg); border-radius: 10px; padding: 9px 12px; margin-top: 10px; }
+.printonly { display: none; }
+@media (max-width: 560px) { .stats { grid-template-columns: 1fr 1fr 1fr; gap: 6px; } .stat .v { font-size: 18px; } .rfault { grid-template-columns: 1fr; } }
+@media print {
+  :root { --bg: #fff; --panel: #fff; --ink: #000; --muted: #444; --line: #ccc; }
+  html.native, html.native body, body { background: #fff !important; color: #000; }
+  header, nav, #toast, dialog, .noprint, #reports .split > .card:first-child { display: none !important; }
+  main { padding: 0; max-width: none; }
+  section { display: none !important; } section#reports { display: block !important; animation: none; }
+  #reports .split { display: block; }
+  .card, html.native .card { border: 0; box-shadow: none; padding: 0; background: #fff; }
+  .rfault, .rmod h3 { break-inside: avoid; }
+  .printonly { display: block; }
+  a { color: #000; text-decoration: none; }
+}
 html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent); border-color: color-mix(in srgb, var(--line) 70%, transparent); }
 
 :root[data-theme="dark"] {
@@ -192,6 +231,7 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
   <button data-tab="connect" class="active">Connect</button>
   <button data-tab="modules">Modules</button>
   <button data-tab="faults">Fault codes</button>
+  <button data-tab="reports">Reports</button>
   <button data-tab="live">Live data</button>
   <button data-tab="service">Service</button>
   <button data-tab="log">Log</button>
@@ -244,10 +284,12 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
     <div class="card maphead">
       <div>
         <h2>Your car's modules</h2>
-        <p class="hint" style="margin:0">Checks every control module and reads its fault memory. Tap a module to see its faults.</p>
+        <p class="hint" style="margin:0">Checks every control module, reads its fault memory and saves a report on this device, so you can look the codes up later once you're back on the internet. This only reads. Nothing on the car changes.</p>
+        <label class="hint" style="display:flex;align-items:center;gap:6px;margin:8px 0 0"><input type="checkbox" id="scanEvery"> Ask every address too, for modules not on the usual E70 list (about a minute longer)</label>
       </div>
       <div class="row" style="align-items:center">
         <span id="scanProg" class="hint"></span>
+        <button class="btn" id="btnOpenReport" hidden>Open report</button>
         <button class="btn primary" id="btnCarTest">Check the whole car</button>
       </div>
     </div>
@@ -285,6 +327,19 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
           </div>
         </div>
         <div id="faultBody" class="empty">Pick a module.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="reports">
+    <div class="split">
+      <div class="card">
+        <h2>Saved scans</h2>
+        <p class="hint">Every whole-car check is saved here, on this device. Open one any time, even with no car or internet.</p>
+        <div id="reportList" class="rlist"><div class="empty">Loading…</div></div>
+      </div>
+      <div class="card" id="reportView">
+        <div class="empty">Run "Check the whole car" on the Modules tab to make your first report.</div>
       </div>
     </div>
   </section>
@@ -422,7 +477,7 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
   }
   const ok = o => ({ok: true, status: 200, json: async () => o});
   const err = (code, m) => { addLog("error", m); return {ok: false, status: code, statusText: m, json: async () => ({error: m})}; };
-  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.5.1 demo"});
+  const status = () => ({connected, mode: connected ? "simulator" : null, version: "0.6.0 demo"});
   const wait = ms => new Promise(r => setTimeout(r, ms));
 
   window.fetch = async function (path, opts) {
@@ -444,6 +499,12 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
     if (p === "/api/disconnect") { connected = false; addLog("info", "Disconnected"); return ok(status()); }
     if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
     if (p === "/api/readings") return ok({readings: READINGS});
+    if (p === "/api/reports") return ok({reports: reports.map(summary)});
+    if (p === "/api/report") { const r = reports.find(x => x.id === u.searchParams.get("id")); return r ? ok(r) : err(400, "Unknown report"); }
+    if (p === "/api/reports/save") { const now = new Date(), r = Object.assign({}, b.report, {id: "scan-" + now.toISOString().replace(/\D/g, "").slice(0, 8) + "-" + now.toTimeString().slice(0, 8).replace(/:/g, "") + "-" + (reports.length + 1),
+        created_ts: Math.floor(now / 1000), created: now.toISOString(), app_version: "0.6.0 demo"}); reports.unshift(r); addLog("info", "Scan report saved: " + r.id); return ok(summary(r)); }
+    if (p === "/api/reports/delete") { reports = reports.filter(x => x.id !== b.id); return ok({ok: true}); }
+    if (p === "/api/notes") { if (b && "key" in b) { if (String(b.text).trim()) notes[b.key] = String(b.text).trim(); else delete notes[b.key]; } return ok({notes}); }
     if (!connected) return err(502, "Not connected");
     if (p === "/api/scan") {
       const addrs = b.full ? [...Array(256).keys()].filter(a => ![0xF1, 0x33, 0xDF, 0xEF].includes(a)) : Object.keys(MODS).map(Number);
@@ -503,6 +564,9 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
   // Generated from wrenchlight/bmwjobs.py (tests check they match).
   const READINGS = [{"key": "dme-battery-pm1", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_SYSTEMCHECK_PM_INFO_1", "request": "22 40 22", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224022'", "what": "Power management field 1, includes the km at the last 5 battery replacements", "results": ["STAT_BATTERIETAUSCH_LETZTER_WERT .. _FUENFTLETZTER_WERT: 0-655350 km", "STAT_KM_STAND_AKTUELL_WERT: 0-655350 km", "STAT_BATTERIELADUNG_GESAMT_WERT / ENTLADUNG: 0-19088 Ah"], "tested_on": "", "read_only": true}, {"key": "dme-battery-pm2", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_SYSTEMCHECK_PM_INFO_2", "request": "22 40 23", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224023'", "what": "Power management field 2: registered capacity, state of health, state of charge", "results": ["STAT_BATTERIE_KAPAZITAET_WERT: 0-255 Ah", "STAT_SOH_WERT: -50..49.6 %", "STAT_SOC_FIT_WERT: 0-100 %", "STAT_KALIBRIER_EVENT_CNT_WERT: 0-255"], "tested_on": "", "read_only": true}, {"key": "dme-battery-bze", "sgbd": "n62_tue2", "address": "12", "job": "_STATUS_BZEINFO", "request": "22 40 1A", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x22401A'", "what": "Battery condition detection: capacity loss over the last 5 starts", "results": ["STAT_QV_OUT_M_WERT: 0-99.6 %", "STAT_QV_OUT_1..5_WERT: Ah"], "tested_on": "", "read_only": true}, {"key": "dme-ubatt", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_UBATT", "request": "22 40 00", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x224000'", "what": "Battery voltage seen by the DME", "results": [], "tested_on": "", "read_only": true}, {"key": "dme-ibs", "sgbd": "n62_tue2", "address": "12", "job": "STATUS_MESSWERTE_IBS", "request": "22 40 2B", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '0x22402B'", "what": "Battery sensor: temperature, voltage, current", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-force-reached", "sgbd": "emf_70", "address": "2A", "job": "STATUS_FESTELLKRAFT_LESEN", "request": "22 00 01", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB job description '$22 ... $0001 F_ERREICHT'", "what": "Clamping force reached", "results": ["STAT_F_ERREICHT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-release", "sgbd": "emf_70", "address": "2A", "job": "STATUS_LETZTE_LOESEKRAFT", "request": "22 00 14", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0014 F_LOESE'", "what": "Last release force", "results": ["STAT_LETZTE_LOESEKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-apply", "sgbd": "emf_70", "address": "2A", "job": "STATUS_LETZTE_ANZUGSKRAFT", "request": "22 00 15", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0015 F_ANZ'", "what": "Last apply force", "results": ["STAT_LETZTE_ANZUGSKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-force-now", "sgbd": "emf_70", "address": "2A", "job": "STATUS_AKTUELLE_ISTKRAFT", "request": "22 00 16", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0016 F_IST'", "what": "Current force", "results": ["STAT_AKTUELLE_ISTKRAFT_WERT: 0-65535 N"], "tested_on": "", "read_only": true}, {"key": "emf-count-apply-button", "sgbd": "emf_70", "address": "2A", "job": "STATUS_BETAETIGUNGSZAEHLER_ANZ", "request": "22 00 17", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0017'", "what": "Button presses, apply direction", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-release-button", "sgbd": "emf_70", "address": "2A", "job": "STATUS_BETAETIGUNGSZAEHLER_LOES", "request": "22 00 18", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0018'", "what": "Button presses, release direction", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-applies", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_FESTSTELLVORGAENGE", "request": "22 00 19", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0019'", "what": "Number of applications", "results": ["STAT_ANZAHL_FESTSTELLVORGAENGE_WERT: 0-4294967295"], "tested_on": "", "read_only": true}, {"key": "emf-count-emergency", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_NOTENTRIEGELUNGEN", "request": "22 00 20", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0020'", "what": "Emergency releases", "results": [], "tested_on": "", "read_only": true}, {"key": "emf-count-degraded", "sgbd": "emf_70", "address": "2A", "job": "STATUS_ANZAHL_DEGRADED_MODI", "request": "22 00 21", "evidence": "Derived from the target SGBD or source code; not verified on a real target car", "source": "BMWDB '$22 ... $0021'", "what": "Times the brake ran in a degraded mode", "results": [], "tested_on": "", "read_only": true}];
   let share = {on: false, pin: "", urls: []};
+  let reports = [], notes = {};
+  const summary = r => { const f = r.modules.reduce((a, m) => a + (m.faults || []).length, 0) + ((r.obd && r.obd.faults) || []).length;
+    return {id: r.id, created: r.created, created_ts: r.created_ts, modules: r.modules.length, with_faults: r.modules.filter(m => (m.faults || []).length).length, faults: f, connection: r.connection}; };
   window.WL_DEMO = true;
 })();
 
@@ -530,6 +594,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("section").forEach(s => s.classList.toggle("active", s.id === b.dataset.tab));
   try { localStorage.setItem("tab", b.dataset.tab); } catch (e) {}
   if (b.dataset.tab === "service") loadService();
+  if (b.dataset.tab === "reports") loadReports();
 });
 
 function setStatus(s) { const c = $("#conn");
@@ -608,9 +673,9 @@ function renderFaults(list, bmw) {
   if (!list.length) { $("#faultBody").innerHTML = `<div class="empty ok">No faults stored.</div>`; return; }
   $("#faultBody").innerHTML = `<table><thead><tr><th>Code</th><th>Status</th><th>Description</th></tr></thead><tbody>` +
     list.map(f => `<tr><td class="code">${esc(f.code)}</td><td>${(f.flags || []).map(x =>
-      `<span class="tag ${/now/.test(x) ? "now" : /lamp/i.test(x) ? "mil" : ""}">${esc(x)}</span>`).join("")}
+      `<span class="tag ${/^Present now/.test(x) ? "now" : /lamp/i.test(x) ? "mil" : ""}">${esc(x)}</span>`).join("")}
       ${f.status ? `<span class="hint mono">${f.status}</span>` : ""}</td>
-      <td>${esc(f.description) || `<span class="hint">${bmw ? "BMW code. Add your own note in Wrenchlight/notes.json" : "No description"}</span>`}
+      <td>${esc(f.description) || `<span class="hint">${bmw ? "BMW code. Save a whole-car check, then add your own note to it in Reports" : "No description"}</span>`}
         <a class="hint" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent("BMW E70 N62 fault " + f.code)}">Look up</a></td></tr>`).join("") + `</tbody></table>`;
 }
 $("#btnRefresh").onclick = () => current && (current.obd ? $("#btnObd").click() : readFaults(current.address));
@@ -816,26 +881,42 @@ function renderCar() {
     document.querySelector('nav button[data-tab="faults"]').click(); readFaults(c.dataset.a); });
 }
 async function carTest() {
-  const b = $("#btnCarTest"); b.disabled = true;
-  const all = [GATEWAY, ...CAR.flatMap(x => x.mods)];
+  const b = $("#btnCarTest"); b.disabled = true; $("#btnOpenReport").hidden = true;
+  const all = [GATEWAY, ...CAR.flatMap(x => x.mods)], every = $("#scanEvery").checked;
   carState = Object.fromEntries(all.map(m => [m[0], {state: "busy"}])); renderCar();
   $("#scanProg").textContent = "Finding modules…";
+  const poll = every ? setInterval(async () => { try { const p = await api("/api/scan-progress");
+    if (p.total) $("#scanProg").textContent = `Asking address ${p.done} of ${p.total}`; } catch (e) {} }, 500) : null;
+  let st = {};
+  try { st = await api("/api/status"); } catch (e) {}
+  // Read-only throughout: identify, read fault memory, generic OBD codes. Nothing here clears or writes.
+  const report = {kind: "whole-car", connection: st.mode || "", full: every, modules: [], missing: [], obd: null};
   try {
-    const r = await api("/api/scan", {full: false}); modules = r.modules; renderModules();
+    const r = await api("/api/scan", {full: every}); if (poll) clearInterval(poll);
+    modules = r.modules; renderModules();
     const found = new Set(modules.map(m => m.address));
-    all.forEach(m => { if (!found.has(m[0])) carState[m[0]] = {state: "off"}; });
+    all.forEach(m => { if (!found.has(m[0])) { carState[m[0]] = {state: "off"}; report.missing.push({address: m[0], short: m[1], name: m[2]}); } });
     modules.forEach(m => { carState[m.address] = {state: "busy"}; });
     renderCar();
     let done = 0, total = 0;
     for (const m of modules) {
       $("#scanProg").textContent = `Reading faults ${++done} of ${modules.length}`;
-      try { const f = await api("/api/faults?addr=" + m.address); const n = f.faults.length; total += n;
+      const entry = {address: m.address, short: m.short, name: m.name, ident_text: m.ident_text, ident_hex: m.ident_hex, answered: true, faults: []};
+      try { const f = await api("/api/faults?addr=" + m.address); const n = f.faults.length; total += n; entry.faults = f.faults;
         carState[m.address] = n ? {state: "warn", n} : {state: "ok"}; }
-      catch (e) { carState[m.address] = {state: "idle"}; }
+      catch (e) { entry.error = e.message; carState[m.address] = {state: "idle"}; }
+      report.modules.push(entry);
       renderCarChip(m.address);
     }
-    $("#scanProg").textContent = `${modules.length} modules · ${total ? total + " fault" + (total === 1 ? "" : "s") : "no faults"}`;
+    $("#scanProg").textContent = "Reading generic engine codes…";
+    try { report.obd = {faults: (await api("/api/obd-faults")).faults}; total += report.obd.faults.length; }
+    catch (e) { report.obd = {faults: [], error: e.message}; }
+    let saved = null;
+    try { saved = await api("/api/reports/save", {report}); } catch (e) { toast("Couldn't save the report: " + e.message); }
+    $("#scanProg").textContent = `${modules.length} modules · ${total ? total + " fault" + (total === 1 ? "" : "s") : "no faults"}` + (saved ? " · report saved" : "");
+    if (saved) { lastReportId = saved.id; $("#btnOpenReport").hidden = false; toast("Report saved. Open it from Reports any time, even offline."); }
   } catch (e) { toast(e.message); $("#scanProg").textContent = ""; carState = {}; renderCar(); }
+  if (poll) clearInterval(poll);
   b.disabled = false;
 }
 function renderCarChip(a) {  // update one chip in place so the others don't replay their entrance
@@ -846,7 +927,142 @@ function renderCarChip(a) {  // update one chip in place so the others don't rep
   n.onclick = () => { document.querySelector('nav button[data-tab="faults"]').click(); readFaults(a); };
 }
 $("#btnCarTest").onclick = carTest;
+$("#btnOpenReport").onclick = () => { document.querySelector('nav button[data-tab="reports"]').click(); };
 renderCar();
+
+// --- saved reports ---------------------------------------------------------
+let lastReportId = null, reportList = [], openReport = null, notes = {};
+const fmtDate = (r, opts) => { const d = r.created_ts ? new Date(r.created_ts * 1000) : new Date(r.created);
+  return isNaN(d) ? (r.created || r.id) : d.toLocaleString(undefined, opts || {dateStyle: "medium", timeStyle: "short"}); };
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+async function loadReports() {
+  try { [reportList, notes] = await Promise.all([api("/api/reports").then(r => r.reports), api("/api/notes").then(r => r.notes).catch(() => ({}))]); }
+  catch (e) { $("#reportList").innerHTML = `<div class="bad">${esc(e.message)}</div>`; return; }
+  renderReportList();
+  const want = lastReportId || (openReport && openReport.id) || (reportList[0] && reportList[0].id);
+  lastReportId = null;
+  if (want && reportList.some(r => r.id === want)) showReport(want);
+  else if (!reportList.length) $("#reportView").innerHTML = `<div class="empty">Run "Check the whole car" on the Modules tab to make your first report.</div>`;
+}
+function renderReportList() {
+  $("#reportList").innerHTML = reportList.length ? reportList.map((r, i) => `<button class="ritem ${openReport && openReport.id === r.id ? "active" : ""}" style="--i:${i}" data-r="${esc(r.id)}">
+      <i class="dot ${r.faults ? "warn" : "ok"}"></i><span><b>${esc(fmtDate(r))}</b>
+      <small>${r.faults ? plural(r.faults, "fault") + " in " + plural(r.with_faults, "module") : "No faults"} · ${plural(r.modules, "module")} answered</small></span></button>`).join("")
+    : `<div class="empty">No saved scans yet.</div>`;
+  document.querySelectorAll(".ritem[data-r]").forEach(b => b.onclick = () => showReport(b.dataset.r));
+}
+function noteKey(m, f) { return f.kind === "obd" ? f.code : `${m.address}:${f.code}`; }
+function faultText(m, f) {
+  const mine = notes[noteKey(m, f)] || (f.kind !== "obd" && notes[f.code]);
+  return mine ? {text: mine, mine: true} : {text: f.description || "", mine: false};
+}
+function lookupUrl(m, f) {
+  const q = f.kind === "obd" ? `${f.code} BMW E70 N62 4.8i` : `BMW E70 ${m.short} fault code ${f.code}`;
+  return "https://www.google.com/search?q=" + encodeURIComponent(q);
+}
+function faultHtml(m, f, i) {
+  const d = faultText(m, f);
+  return `<div class="rfault"><div class="code">${esc(f.code)}</div><div>
+    <div>${(f.flags || []).map(x => `<span class="tag ${/^Present now/.test(x) ? "now" : /lamp/i.test(x) ? "mil" : ""}">${esc(x)}</span>`).join("")}</div>
+    <p class="desc ${d.text ? "" : "none"}">${d.mine ? `<span class="mine">Your note</span>` : ""}${d.text ? esc(d.text) : f.kind === "obd" ? "No offline description for this code." : "BMW code. No offline description yet: look it up, then save what you find as a note."}</p>
+    <div class="acts noprint"><a href="${lookupUrl(m, f)}" target="_blank" rel="noopener">Look up online</a>
+      ${onMainDevice ? `<button data-note="${i}">${d.mine ? "Edit note" : "Add note"}</button>` : ""}</div>
+    <div class="noteedit noprint" id="note-${i}" hidden></div></div></div>`;
+}
+async function showReport(id) {
+  $("#reportView").innerHTML = `<div class="empty">Opening…</div>`;
+  let r;
+  try { r = await api("/api/report?id=" + encodeURIComponent(id)); } catch (e) { $("#reportView").innerHTML = `<div class="bad">${esc(e.message)}</div>`; return; }
+  openReport = r; renderReportList(); renderReport();
+}
+function renderReport() {
+  const r = openReport, mods = r.modules || [], withF = mods.filter(m => (m.faults || []).length);
+  const clean = mods.filter(m => !(m.faults || []).length && !m.error), errs = mods.filter(m => m.error);
+  const obd = (r.obd && r.obd.faults) || [], total = withF.reduce((a, m) => a + m.faults.length, 0) + obd.length;
+  const flat = []; // faults in display order, so the note buttons can find theirs
+  const block = (m, list) => list.map(f => { flat.push([m, f]); return faultHtml(m, f, flat.length - 1); }).join("");
+  const engine = {address: "12", short: "DME"};
+  $("#reportView").innerHTML = `
+    <div class="row" style="justify-content:space-between;align-items:flex-start">
+      <div><p class="printonly" style="font-weight:700;margin:0 0 4px">Wrenchlight fault scan</p>
+        <h2 style="margin:0">Scan of ${esc(fmtDate(r, {dateStyle: "full", timeStyle: "short"}))}</h2>
+        <p class="hint" style="margin:2px 0 0">BMW E70 X5 4.8i · ${esc(r.connection || "adapter")} · Wrenchlight ${esc(r.app_version || "")}${r.full ? " · every address asked" : ""}</p></div>
+      <div class="row noprint">
+        <button class="btn" id="rpPdf">Save as PDF</button>
+        <button class="btn" id="rpTxt">Export text</button>
+        ${onMainDevice ? `<button class="linkbtn" id="rpDel">Delete</button>` : ""}
+      </div>
+    </div>
+    <div class="stats">
+      <div class="stat ${total ? "warn" : "ok"}"><div class="v">${total}</div><div class="n">${total === 1 ? "fault" : "faults"} stored</div></div>
+      <div class="stat"><div class="v">${withF.length}</div><div class="n">${withF.length === 1 ? "module" : "modules"} with faults</div></div>
+      <div class="stat"><div class="v">${mods.length}</div><div class="n">${mods.length === 1 ? "module" : "modules"} answered</div></div>
+    </div>
+    <div class="offline noprint"><span>ⓘ</span><span>Saved on this device. Descriptions marked "Your note" are your own and work offline. "Look up online" needs the internet, so join a normal WiFi network first.</span></div>
+    ${withF.map(m => `<div class="rmod"><h3><i class="dot warn"></i>${esc(m.short)} <span class="hint">${esc(m.name)} · 0x${esc(m.address)}</span></h3>${block(m, m.faults)}</div>`).join("")}
+    ${obd.length ? `<div class="rmod"><h3><i class="dot warn"></i>Generic OBD-II <span class="hint">Engine, standard codes</span></h3>${block(engine, obd)}</div>` : ""}
+    ${!total ? `<div class="rmod"><p class="ok" style="margin:0">No fault codes were stored in any module that answered.</p></div>` : ""}
+    ${errs.length ? `<div class="rmod"><h3>Couldn't read</h3>${errs.map(m => `<div><b>${esc(m.short)}</b> <span class="hint">0x${esc(m.address)}: ${esc(m.error)}</span></div>`).join("")}</div>` : ""}
+    ${r.obd && r.obd.error ? `<div class="rmod"><h3>Generic OBD-II</h3><span class="hint">Not read: ${esc(r.obd.error)}</span></div>` : ""}
+    ${clean.length ? `<div class="rmod"><h3><i class="dot ok"></i>No faults</h3><p class="hint" style="margin:0">${clean.map(m => esc(m.short)).join(" · ")}</p></div>` : ""}
+    ${(r.missing || []).length ? `<div class="rmod"><h3><i class="dot off"></i>Didn't answer</h3><p class="hint" style="margin:0">${r.missing.map(m => esc(m.short)).join(" · ")}. Usually not fitted to this car, or asleep.</p></div>` : ""}`;
+  $("#rpPdf").onclick = exportPdf;
+  $("#rpTxt").onclick = () => exportText(`Wrenchlight scan ${r.id.slice(5)}.txt`, reportText(r));
+  if ($("#rpDel")) $("#rpDel").onclick = async () => {
+    if (!confirm("Delete this saved scan from this device?")) return;
+    try { await api("/api/reports/delete", {id: r.id}); openReport = null; toast("Report deleted"); loadReports(); } catch (e) { toast(e.message); }
+  };
+  document.querySelectorAll("[data-note]").forEach(b => b.onclick = () => editNote(flat[+b.dataset.note], +b.dataset.note));
+}
+function editNote([m, f], i) {
+  const box = document.getElementById("note-" + i), key = noteKey(m, f);
+  box.hidden = false;
+  box.innerHTML = `<textarea maxlength="2000" placeholder="What you found, for example the meaning and the likely part">${esc(notes[key] || (f.kind !== "obd" && notes[f.code]) || "")}</textarea>
+    <div class="row" style="margin-top:6px"><button class="btn primary" data-save>Save note</button><button class="btn" data-cancel>Cancel</button>
+    <span class="hint">Shown for ${esc(f.code)} ${f.kind === "obd" ? "" : "in " + esc(m.short)} in every report and in Fault codes.</span></div>`;
+  const ta = box.querySelector("textarea"); ta.focus();
+  box.querySelector("[data-cancel]").onclick = () => { box.hidden = true; box.innerHTML = ""; };
+  box.querySelector("[data-save]").onclick = async () => {
+    try { notes = (await api("/api/notes", {key, text: ta.value})).notes; toast(ta.value.trim() ? "Note saved" : "Note removed"); renderReport(); }
+    catch (e) { toast(e.message); }
+  };
+}
+function reportText(r) {
+  const L = [], mods = r.modules || [], obd = (r.obd && r.obd.faults) || [];
+  const line = (m, f) => { const d = faultText(m, f);
+    const flags = (f.flags || []).join("; "), desc = d.text ? (d.mine ? "Note: " : "") + d.text : "";
+    L.push(`  ${f.code.padEnd(6)} ${flags || desc}`);
+    if (flags && desc) L.push(`         ${desc}`);
+    L.push(`         ${lookupUrl(m, f)}`); };
+  L.push("WRENCHLIGHT FAULT SCAN", "", `Date:     ${fmtDate(r, {dateStyle: "full", timeStyle: "short"})}`, "Car:      BMW E70 X5 4.8i",
+    `Adapter:  ${r.connection || "-"}`, `App:      Wrenchlight ${r.app_version || ""}`, "");
+  const withF = mods.filter(m => (m.faults || []).length), total = withF.reduce((a, m) => a + m.faults.length, 0) + obd.length;
+  L.push(`${plural(total, "fault")} stored · ${plural(withF.length, "module")} with faults · ${plural(mods.length, "module")} answered`, "");
+  for (const m of withF) { L.push(`${m.short} (0x${m.address}) ${m.name || ""}`); m.faults.forEach(f => line(m, f)); L.push(""); }
+  if (obd.length) { L.push("Generic OBD-II (engine)"); obd.forEach(f => line({address: "12", short: "DME"}, f)); L.push(""); }
+  const errs = mods.filter(m => m.error);
+  if (errs.length) { L.push("Couldn't read:"); errs.forEach(m => L.push(`  ${m.short} (0x${m.address}): ${m.error}`)); L.push(""); }
+  const clean = mods.filter(m => !(m.faults || []).length && !m.error);
+  if (clean.length) L.push("No faults: " + clean.map(m => m.short).join(", "), "");
+  if ((r.missing || []).length) L.push("Didn't answer: " + r.missing.map(m => m.short).join(", "), "");
+  L.push("Module identification:"); mods.forEach(m => L.push(`  ${m.short.padEnd(8)} 0x${m.address}  ${m.ident_text || ""}`));
+  return L.join("\n") + "\n";
+}
+// Export: the Mac app and the Android app hand these to the system (print panel / share sheet);
+// a plain browser (iPad viewer) uses its own print and download.
+function exportPdf() {
+  const mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.wl;
+  if (mac) return mac.postMessage({action: "print"});
+  if (window.WrenchlightAndroid && typeof window.WrenchlightAndroid.print === "function") return window.WrenchlightAndroid.print("Wrenchlight scan");
+  window.print();
+}
+function exportText(name, text) {
+  const mac = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.wl;
+  if (mac) return mac.postMessage({action: "save", name, text});
+  if (window.WrenchlightAndroid && typeof window.WrenchlightAndroid.share === "function") return window.WrenchlightAndroid.share(name, text);
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type: "text/plain"})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 </script>
 
 </body>

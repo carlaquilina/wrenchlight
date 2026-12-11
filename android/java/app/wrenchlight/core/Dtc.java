@@ -190,14 +190,18 @@ public final class Dtc {
         return o;
     }
 
-    public static JSONArray parseKwp(byte[] r, Map<String, String> notes) throws JSONException {
+    public static JSONArray parseKwp(byte[] r, Map<String, String> notes) throws JSONException { return parseKwp(r, notes, -1); }
+
+    /** A note saved for this module ("12:2A82") wins over one for the bare code ("2A82"). */
+    public static JSONArray parseKwp(byte[] r, Map<String, String> notes, int address) throws JSONException {
         if (r.length == 0 || (r[0] & 0xFF) != 0x58) throw new IllegalArgumentException("not a fault memory response: " + Hex.of(r));
         int count = r.length > 1 ? r[1] & 0xFF : 0;
         JSONArray a = new JSONArray();
         for (int i = 0; i < count && 2 + 3 * i + 2 < r.length; i++) {
             int o = 2 + 3 * i;
             String code = String.format("%02X%02X", r[o] & 0xFF, r[o + 1] & 0xFF);
-            a.put(fault(code, r[o + 2] & 0xFF, "bmw", notes.get(code)));
+            String desc = address >= 0 ? notes.get(String.format("%02X:%s", address, code)) : null;
+            a.put(fault(code, r[o + 2] & 0xFF, "bmw", desc != null && desc.length() > 0 ? desc : notes.get(code)));
         }
         return a;
     }
@@ -207,6 +211,10 @@ public final class Dtc {
     }
 
     public static JSONArray parseMode03(Iterable<byte[]> payloads) throws JSONException {
+        return parseMode03(payloads, new HashMap<String, String>());
+    }
+
+    public static JSONArray parseMode03(Iterable<byte[]> payloads, Map<String, String> notes) throws JSONException {
         Map<String, JSONObject> seen = new LinkedHashMap<String, JSONObject>();
         for (byte[] p : payloads) {
             if (p.length == 0 || (p[0] & 0xFF) != 0x43) continue;
@@ -216,7 +224,7 @@ public final class Dtc {
                 int hi = body[i] & 0xFF, lo = body[i + 1] & 0xFF;
                 if (hi == 0 && lo == 0) continue;
                 String c = obdCode(hi, lo);
-                if (!seen.containsKey(c)) seen.put(c, fault(c, null, "obd", SAE.get(c)));
+                if (!seen.containsKey(c)) seen.put(c, fault(c, null, "obd", notes.get(c) != null ? notes.get(c) : SAE.get(c)));
             }
         }
         JSONArray a = new JSONArray();

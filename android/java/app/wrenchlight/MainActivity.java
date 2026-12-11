@@ -38,7 +38,21 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        web.setWebViewClient(new WebViewClient());
+        web.setWebViewClient(new WebViewClient() {
+            // Links that leave the app (looking a fault code up, buying a key) open in the normal browser.
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, String url) {
+                android.net.Uri u = android.net.Uri.parse(url);
+                if ("127.0.0.1".equals(u.getHost()) || "localhost".equals(u.getHost())) return false;
+                try {
+                    startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, u));
+                } catch (Exception e) {
+                    toast("No browser found to open the link");
+                }
+                return true;
+            }
+        });
+        web.addJavascriptInterface(new Bridge(), "WrenchlightAndroid");
         web.setWebChromeClient(new WebChromeClient()); // shows the confirm() on the Licence button
         web.loadUrl(startUrl(getIntent()));
         setContentView(web);
@@ -80,6 +94,43 @@ public class MainActivity extends Activity {
             port = server.start(8765);
         } catch (IOException busy) {
             port = server.start(0);
+        }
+    }
+
+    private void toast(final String msg) {
+        runOnUiThread(new Runnable() { public void run() { android.widget.Toast.makeText(MainActivity.this, msg, android.widget.Toast.LENGTH_LONG).show(); } });
+    }
+
+    /** Export for saved scan reports: the system print dialog (Save as PDF) and the share sheet. */
+    final class Bridge {
+        @android.webkit.JavascriptInterface
+        public void print(final String title) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    // Called by name: the build's android.jar predates the print framework (API 19/21).
+                    Object pm = getSystemService("print");
+                    Object adapter = WebView.class.getMethod("createPrintDocumentAdapter", String.class).invoke(web, title);
+                    pm.getClass().getMethod("print", String.class, Class.forName("android.print.PrintDocumentAdapter"),
+                        Class.forName("android.print.PrintAttributes")).invoke(pm, title, adapter, null);
+                } catch (Throwable t) {
+                    toast("Printing isn't available on this device. Use Export text instead.");
+                }
+            } });
+        }
+
+        @android.webkit.JavascriptInterface
+        public void share(final String name, final String text) {
+            runOnUiThread(new Runnable() { public void run() {
+                try {
+                    android.content.Intent i = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                    i.setType("text/plain");
+                    i.putExtra(android.content.Intent.EXTRA_SUBJECT, name);
+                    i.putExtra(android.content.Intent.EXTRA_TEXT, text);
+                    startActivity(android.content.Intent.createChooser(i, "Export scan report"));
+                } catch (Exception e) {
+                    toast("No app found to share the report with");
+                }
+            } });
         }
     }
 

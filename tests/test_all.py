@@ -55,6 +55,72 @@ class DtcTests(unittest.TestCase):
         f = dtc.parse_obd_mode03([bytes([0x43, 2, 0x01, 0x71, 0x03, 0x03])])
         self.assertEqual([x.code for x in f], ["P0171", "P0303"])
 
+    def test_module_note_wins(self):
+        notes = {"2A82": "any module", "12:2A82": "engine only"}
+        self.assertEqual(dtc.parse_kwp_faults(bytes([0x58, 1, 0x2A, 0x82, 0x60]), notes, 0x12)[0].description, "engine only")
+        self.assertEqual(dtc.parse_kwp_faults(bytes([0x58, 1, 0x2A, 0x82, 0x60]), notes, 0x72)[0].description, "any module")
+
+
+class ReportTests(unittest.TestCase):
+    """Saved whole-car scans, opened later without the car or the internet."""
+
+    def setUp(self):
+        from wrenchlight import reports, server
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        for mod, attr, val in ((reports, "DIR", os.path.join(self.tmp.name, "scans")),
+                               (dtc, "NOTES_PATH", os.path.join(self.tmp.name, "notes.json"))):
+            self.addCleanup(setattr, mod, attr, getattr(mod, attr))
+            setattr(mod, attr, val)
+        server.LICENCE = _Licensed()
+        self.addCleanup(setattr, server, "LICENCE", None)
+        server.STATE.disconnect()
+        self.port = free_port()
+        httpd = server.serve(self.port)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.shutdown)
+
+    def call(self, path, body=None):
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path),
+                                     data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req) as r:
+                return r.status, json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    def test_scan_save_open_offline(self):
+        from wrenchlight import server
+        sent = []
+        self.assertEqual(self.call("/api/connect", {"mode": "simulator"})[0], 200)
+        link = server.STATE.link
+        orig = link.kwp
+        link.kwp = lambda a, p, *x, **k: (sent.append(p[0]), orig(a, p, *x, **k))[1]
+        # what the whole-car check does: identify, read every fault memory, generic codes, save
+        mods = self.call("/api/scan", {})[1]["modules"]
+        report = {"connection": "simulator", "modules": [], "missing": [], "obd": {"faults": self.call("/api/obd-faults")[1]["faults"]}}
+        for m in mods:
+            report["modules"].append(dict(m, answered=True, faults=self.call("/api/faults?addr=" + m["address"])[1]["faults"]))
+        self.assertTrue(set(sent) <= {0x1A, 0x18}, "only identify and read-faults are sent: %r" % sent)
+        code, saved = self.call("/api/reports/save", {"report": report})
+        self.assertEqual(code, 200)
+        self.assertGreater(saved["faults"], 0)
+        # later, with no car: list, open, add a note, delete
+        self.call("/api/disconnect", {})
+        lst = self.call("/api/reports")[1]["reports"]
+        self.assertEqual([r["id"] for r in lst], [saved["id"]])
+        r = self.call("/api/report?id=" + saved["id"])[1]
+        self.assertEqual(r["app_version"], __import__("wrenchlight").__version__)
+        self.assertEqual(len(r["modules"]), len(mods))
+        self.assertEqual(self.call("/api/report?id=../licence")[0], 400)
+        self.assertEqual(self.call("/api/notes", {"key": "12:2a82", "text": "VANOS solenoid"})[1]["notes"], {"12:2A82": "VANOS solenoid"})
+        self.assertEqual(self.call("/api/notes", {"key": "../x", "text": "no"})[0], 400)
+        self.assertEqual(self.call("/api/notes", {"key": "12:2A82", "text": ""})[1]["notes"], {})
+        self.assertEqual(self.call("/api/reports/save", {"report": {"nope": 1}})[0], 400)
+        self.assertEqual(self.call("/api/reports/delete", {"id": saved["id"]})[0], 200)
+        self.assertEqual(self.call("/api/reports")[1]["reports"], [])
+
 
 class GuardTests(unittest.TestCase):
     def test_blocks_writes(self):

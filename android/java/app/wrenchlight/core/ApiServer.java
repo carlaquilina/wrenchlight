@@ -34,7 +34,7 @@ import org.json.JSONObject;
 public final class ApiServer {
     public interface Assets { InputStream open(String name) throws IOException; }
 
-    public static final String VERSION = "0.5.1";
+    public static final String VERSION = "0.6.0";
     private final Assets assets;
     private final File dataDir;
     private ServerSocket server;
@@ -51,8 +51,14 @@ public final class ApiServer {
     public final Licence licence;
     public String deviceName = "Android";
 
+    private final Reports reports;
+    /** The user's notes on fault codes, shared with Diag so a new note shows on the next read. */
+    private final Map<String, String> notes = new java.util.concurrent.ConcurrentHashMap<String, String>();
+
     public ApiServer(Assets assets, File dataDir, Licence licence) {
         this.assets = assets; this.dataDir = dataDir; this.licence = licence;
+        this.reports = new Reports(dataDir, VERSION);
+        reports.loadNotes(notes);
     }
 
     public int start(int port) throws IOException {
@@ -212,19 +218,6 @@ public final class ApiServer {
         link = null; diag = null;
     }
 
-    private Map<String, String> loadNotes() {
-        Map<String, String> m = new HashMap<String, String>();
-        try {
-            File f = new File(dataDir, "notes.json");
-            if (!f.exists()) return m;
-            InputStream in = new FileInputStream(f);
-            JSONObject o = new JSONObject(new String(readAll(in), "UTF-8"));
-            in.close();
-            for (Iterator<?> it = o.keys(); it.hasNext();) { String k = (String) it.next(); m.put(k, o.optString(k)); }
-        } catch (Exception ignored) {}
-        return m;
-    }
-
     private Diag needDiag() throws IOException {
         Diag d = diag;
         if (d == null) throw new IOException("Not connected");
@@ -298,7 +291,9 @@ public final class ApiServer {
             if (remote) {
                 // A viewer on the WiFi: IP address only (stops DNS rebinding), PIN once, then a cookie.
                 if (!isIpHost(host) || (origin != null && !origin.equals("http://" + host))
-                        || path.startsWith("/api/share") || path.startsWith("/api/licence/")) {
+                        || path.startsWith("/api/share") || path.startsWith("/api/licence/")
+                        // viewers can read saved reports but not delete them or change this device's notes
+                        || (req[0].equals("POST") && (path.equals("/api/reports/delete") || path.equals("/api/notes")))) {
                     respond(out, 403, "application/json", "{\"error\":\"forbidden\"}".getBytes("UTF-8"));
                 } else if (path.equals("/view/pin") && req[0].equals("POST")) {
                     String pin = "";
@@ -365,7 +360,7 @@ public final class ApiServer {
             res = route(method, path, qs, b, code);
         } catch (Exception e) {
             code[0] = e instanceof Link.GuardException ? 403 : e instanceof Link.LinkTimeout ? 504
-                : e instanceof Licence.LicenceException ? 400
+                : e instanceof Licence.LicenceException || e instanceof Reports.ReportException ? 400
                 : e instanceof Diag.DiagException ? 422 : 502;
             String msg = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
             addLog("error", e.getClass().getSimpleName() + ": " + msg);
@@ -385,7 +380,7 @@ public final class ApiServer {
         else if (mode.equals("bmw-fast")) l = new BmwFastLink(host, port, logger);
         else if (mode.equals("elm327")) l = new ElmLink(host, port, logger);
         else throw new IOException("unknown mode " + mode);
-        link = l; diag = new Diag(l, loadNotes());
+        link = l; diag = new Diag(l, notes);
         addLog("info", "Connected: " + mode + (mode.equals("simulator") ? "" : " " + host + ":" + port));
     }
 
@@ -458,6 +453,9 @@ public final class ApiServer {
             if (path.equals("/api/obd-faults")) return obj("faults", needDiag().obdFaults());
             if (path.equals("/api/live")) return obj("values", needDiag().live("1".equals(q.get("all"))));
             if (path.equals("/api/misfires")) return needDiag().misfires();
+            if (path.equals("/api/reports")) return obj("reports", reports.list());
+            if (path.equals("/api/report")) return reports.load(q.get("id"));
+            if (path.equals("/api/notes")) return obj("notes", Reports.toJson(notes));
             if (path.equals("/api/scan-progress")) { JSONObject o = obj("done", scanDone); o.put("total", scanTotal); return o; }
         } else {
             if (path.equals("/api/connect")) {
@@ -479,6 +477,13 @@ public final class ApiServer {
                 needDiag().clearFaults(a);
                 return obj("ok", true);
             }
+            if (path.equals("/api/reports/save")) {
+                JSONObject r = reports.save(b.opt("report"));
+                addLog("info", "Scan report saved: " + r.getString("id") + " (" + r.getInt("faults") + " faults)");
+                return r;
+            }
+            if (path.equals("/api/reports/delete")) { reports.delete(b.optString("id")); return obj("ok", true); }
+            if (path.equals("/api/notes")) return obj("notes", reports.setNote(notes, b.optString("key"), b.optString("text")));
             if (path.equals("/api/probe")) {
                 List<String> hosts = new ArrayList<String>();
                 for (String h : b.optString("hosts", "").split(",")) if (h.trim().length() > 0) hosts.add(h.trim());

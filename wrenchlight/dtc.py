@@ -218,8 +218,10 @@ def status_flags(status: int) -> list[str]:
     return flags
 
 
-def parse_kwp_faults(resp: bytes, notes: dict | None = None) -> list[Fault]:
-    """Parse a positive 0x58 response: 58 N [hi lo status]*N."""
+def parse_kwp_faults(resp: bytes, notes: dict | None = None, address: int | None = None) -> list[Fault]:
+    """Parse a positive 0x58 response: 58 N [hi lo status]*N.
+
+    A note saved for this module ("12:2A82") wins over one for the bare code ("2A82")."""
     if not resp or resp[0] != 0x58:
         raise ValueError("not a fault memory response: %s" % resp.hex(" "))
     notes = notes if notes is not None else load_notes()
@@ -229,7 +231,8 @@ def parse_kwp_faults(resp: bytes, notes: dict | None = None) -> list[Fault]:
     for i in range(min(count, len(body) // 3)):
         hi, lo, st = body[3 * i:3 * i + 3]
         code = "%02X%02X" % (hi, lo)
-        faults.append(Fault(code, st, "bmw", notes.get(code, ""), status_flags(st)))
+        desc = notes.get("%02X:%s" % (address, code), "") if address is not None else ""
+        faults.append(Fault(code, st, "bmw", desc or notes.get(code, ""), status_flags(st)))
     return faults
 
 
@@ -241,6 +244,7 @@ def obd_code(hi: int, lo: int) -> str:
 def parse_obd_mode03(payloads: list[bytes]) -> list[Fault]:
     """Each payload starts with 0x43, optionally a count byte (CAN), then pairs."""
     seen: dict[str, Fault] = {}
+    notes = load_notes()
     for p in payloads:
         if not p or p[0] != 0x43:
             continue
@@ -252,5 +256,5 @@ def parse_obd_mode03(payloads: list[bytes]) -> list[Fault]:
             if hi == 0 and lo == 0:
                 continue
             code = obd_code(hi, lo)
-            seen.setdefault(code, Fault(code, None, "obd", SAE_GENERIC.get(code, "")))
+            seen.setdefault(code, Fault(code, None, "obd", notes.get(code) or SAE_GENERIC.get(code, "")))
     return list(seen.values())
