@@ -228,6 +228,24 @@ class ServiceTests(unittest.TestCase):
         finally:
             self.service.TRIAL_APPROVED = old
 
+    def test_car_backup_reads_only(self):
+        from wrenchlight import backup
+        link = self.runner.diag.link
+        sent, real = [], link.kwp
+        def spy(addr, req, *a, **k):
+            sent.append(req[0])
+            return real(addr, req, *a, **k)
+        link.kwp = spy
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                r = backup.back_up(self.runner.diag, out_dir=d)
+                self.assertGreater(r["modules"], 0)
+                data = json.load(open(r["path"]))
+                self.assertEqual(data["kind"], "wrenchlight-car-backup")
+        finally:
+            link.kwp = real
+        self.assertTrue(set(sent) <= {0x1A, 0x21, 0x22}, set(sent))
+
     def test_planned_functions_refuse(self):
         self.runner.check("cbs-reset-oil")
         with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):

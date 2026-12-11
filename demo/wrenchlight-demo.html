@@ -362,6 +362,12 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
       <h2>Service functions, adaptations and coding</h2>
       <p class="hint" style="margin-bottom:0">These change things in the car, so each one checks the module first, asks you to confirm, and saves a backup before it sends anything. Only proven commands are ever sent to the car. Functions marked "Coming soon" are listed so you can see what's next; they can't run until their commands are proven.</p>
     </div>
+    <div class="card" id="bkCard">
+      <h2>Back up the whole car</h2>
+      <p class="hint">Read-only. Saves every module's identification, coding data and readings to a file, so the car can be put back the way it is now. Takes a minute or two. Restoring from a backup will be a separate, confirmed step.</p>
+      <div class="row" style="margin:8px 0"><button class="btn" id="bkGo">Back up now</button></div>
+      <div id="bkResult"></div>
+    </div>
     <div class="card" id="rdCard" hidden>
       <h2>Module readings</h2>
       <p class="hint">Read-only: battery, parking brake, air suspension, engine adaptations, transfer case and key battery. These requests come from BMW's own job notes for your modules and haven't been checked on a real E70 yet, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded once we know the layout.</p>
@@ -490,6 +496,8 @@ html.native .bus { background: color-mix(in srgb, var(--panel) 78%, transparent)
     if (p === "/api/disconnect") { connected = false; addLog("info", "Disconnected"); return ok(status()); }
     if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
     if (p === "/api/readings") return ok({readings: READINGS});
+    if (p === "/api/backup") { const mods = Object.keys(ecus).map(a => ({module: (MODS[a] || ["?"])[0] + " (0x" + (+a).toString(16).toUpperCase().padStart(2, "0") + ")", coding_blocks: 0, readings: 0}));
+      return ok({path: "~/Wrenchlight/car-backups/car-backup-demo.json", modules: mods.length, coding_blocks: 0, summary: mods}); }
     if (p === "/api/reports") return ok({reports: reports.map(summary)});
     if (p === "/api/report") { const r = reports.find(x => x.id === u.searchParams.get("id")); return r ? ok(r) : err(400, "Unknown report"); }
     if (p === "/api/reports/save") { const now = new Date(), r = Object.assign({}, b.report, {id: "scan-" + now.toISOString().replace(/\D/g, "").slice(0, 8) + "-" + now.toTimeString().slice(0, 8).replace(/:/g, "") + "-" + (reports.length + 1),
@@ -814,6 +822,14 @@ async function readOne(key) {
     el.textContent = r.ok ? "Answer: " + r.reply + (r.data ? "  (data " + r.data + ")" : "") : "No reading: " + r.error;
   } catch (e) { el.textContent = e.message; }
 }
+$("#bkGo").onclick = async () => {
+  $("#bkGo").disabled = true; $("#bkResult").innerHTML = `<div class="empty">Reading every module…</div>`;
+  try { const r = await api("/api/backup", {});
+    $("#bkResult").innerHTML = `<p class="ok">Saved ${r.modules} modules, ${r.coding_blocks} coding blocks.</p><p class="hint mono">${esc(r.path)}</p>` +
+      r.summary.map(m => `<div class="hint">${esc(m.module)}: ${m.coding_blocks} coding blocks, ${m.readings} readings</div>`).join("");
+  } catch (e) { $("#bkResult").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+  $("#bkGo").disabled = false;
+};
 $("#rdAll").onclick = async () => { for (const r of rdList) await readOne(r.key); };
 async function openService(key) {
   const f = svcList.find(x => x.key === key); svcCurrent = f;

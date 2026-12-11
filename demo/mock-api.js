@@ -70,6 +70,8 @@
     if (p === "/api/disconnect") { connected = false; addLog("info", "Disconnected"); return ok(status()); }
     if (p === "/api/probe") { await wait(600); return ok({lines: ["The probe looks for the THOR adapter on your WiFi.", "It only works in the installed app, not in this online demo."], best: null, report: "(not saved in the demo)"}); }
     if (p === "/api/readings") return ok({readings: READINGS});
+    if (p === "/api/backup") { const mods = Object.keys(ecus).map(a => ({module: (MODS[a] || ["?"])[0] + " (0x" + (+a).toString(16).toUpperCase().padStart(2, "0") + ")", coding_blocks: 0, readings: 0}));
+      return ok({path: "~/Wrenchlight/car-backups/car-backup-demo.json", modules: mods.length, coding_blocks: 0, summary: mods}); }
     if (p === "/api/reports") return ok({reports: reports.map(summary)});
     if (p === "/api/report") { const r = reports.find(x => x.id === u.searchParams.get("id")); return r ? ok(r) : err(400, "Unknown report"); }
     if (p === "/api/reports/save") { const now = new Date(), r = Object.assign({}, b.report, {id: "scan-" + now.toISOString().replace(/\D/g, "").slice(0, 8) + "-" + now.toTimeString().slice(0, 8).replace(/:/g, "") + "-" + (reports.length + 1),
