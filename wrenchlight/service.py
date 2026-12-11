@@ -157,6 +157,27 @@ FUNCTIONS: list[Function] = [
              "low", FRM, (IGNITION, "All doors closed", CLEAR_WINDOW),
              (Step(FRM, _window(0x03), 3.0, "Driver's window up for 1 s"),), "trial",
              backup_reads=(WINDOW_STATUS,)),
+    # Air suspension (ehc_70, 0x38), Carl's first pick after the window. STEUERN_DIGITALSIGNALE
+    # ($30 <LID> $07 ShortTermAdjustment, args DIGITALWERT, ADJUSTMENT_TIME) on CTRL_BY_LOCAL_ID
+    # 0x11 bag valve RL, 0x12 bag valve RR, 0x13 exhaust valve, 0x14 compressor; then
+    # STEUERN_FREIGABE_ANSTEUERSIGNAL ($30 <LID> $00 ReturnControlToECU). Planned until the window
+    # trial proves the $30 byte order and the ADJUSTMENT_TIME unit is known; heights from $21 C0.
+    Function("ehc-deflate-left", "component", "Air suspension: let the left rear bag down",
+             "Opens the left bag valve and the exhaust valve while you watch the left ride height, "
+             "for a bag or line change. Stops the moment you let go, then hands levelling back.",
+             "medium", 0x38, (PARKED, "The car is on a lift or on stands, wheels off the ground",
+                              "Nobody is under the car")),
+    Function("ehc-deflate-right", "component", "Air suspension: let the right rear bag down",
+             "Same as the left, for the right rear bag.",
+             "medium", 0x38, (PARKED, "The car is on a lift or on stands, wheels off the ground",
+                              "Nobody is under the car")),
+    Function("ehc-inflate-left", "component", "Air suspension: pump up the left rear bag",
+             "Runs the compressor into the left bag while you watch the left ride height, after "
+             "fitting a new bag. Stops when you let go or the height is back to normal.",
+             "medium", 0x38, (PARKED, "Nobody is under the car", "The new bag and its line are fitted")),
+    Function("ehc-inflate-right", "component", "Air suspension: pump up the right rear bag",
+             "Same as the left, for the right rear bag.",
+             "medium", 0x38, (PARKED, "Nobody is under the car", "The new bag and its line are fitted")),
     # --- coding --------------------------------------------------------
     Function("coding-backup", "coding", "Back up module coding",
              "Reads and saves the coding of every module, so any later change can be put back. "
