@@ -591,6 +591,16 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
           <div class="row" style="margin:8px 0"><button class="btn" id="rdAll">Read all</button></div>
           <div id="rdList"></div>
         </div>
+        <div class="card" id="mrCard" hidden>
+          <h3>Every module</h3>
+          <p class="hint">Read-only. All the readings BMW lists for each module in your car, <span id="mrCount"></span>. Answers show as raw bytes with BMW's names for what they hold, and each one is saved to the captures folder. Key and immobiliser data is left out on purpose.</p>
+          <div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap">
+            <select id="mrModule"></select>
+            <input id="mrSearch" placeholder="Search, e.g. battery, voltage, km" autocomplete="off" style="flex:1;min-width:180px">
+            <button class="btn" id="mrAll">Read all shown</button>
+          </div>
+          <div id="mrList"></div>
+        </div>
       </div>
 
       <div data-panel="more" hidden>
@@ -889,7 +899,7 @@ const SYSTEMS = [
   {key: "engine", title: "Engine tests and learning", blurb: "Run the fuel pump, fans and lamps; learn Valvetronic and intake flap stops; tank leak test."},
   {key: "cluster", title: "Instrument cluster", blurb: "Gauge test, odometer, check-control messages and their history."},
   {key: "backup", title: "Back up the car", blurb: "Save every module's identity and coding to a file. Read-only."},
-  {key: "readings", title: "Module readings", blurb: "Battery history, transfer case, VANOS, key battery and more. Read-only."},
+  {key: "readings", title: "Module readings", blurb: "Every module: 415 BMW readings, searchable. Read-only."},
   {key: "more", title: "Service, adaptations and coding", blurb: "Clear faults now. Resets, adaptations and coding as they're proven."},
 ];
 let sysN = 0, sysCache = {};
@@ -900,7 +910,7 @@ async function loadService() {
   catch (e) {  // engines without service functions yet (older Android builds) just don't show the tab
     if (/not found/i.test(e.message)) { document.querySelector('nav button[data-tab="service"]').hidden = true; return; }
     svcList = []; }
-  renderTiles(); renderMore(); loadReadings(); renderEngine();
+  renderTiles(); renderMore(); loadReadings(); loadModuleReads(); renderEngine();
   document.querySelectorAll("[data-run]").forEach(b => {
     const f = svcList.find(x => x.key === b.dataset.run);
     b.disabled = !(f && (f.runnable ?? f.status === "ready"));
@@ -1199,6 +1209,48 @@ $("#bkGo").onclick = async () => {
   $("#bkGo").disabled = false;
 };
 $("#rdAll").onclick = async () => { for (const r of rdList) await readOne(r.key); };
+let mrData = null, mrShown = [];
+async function loadModuleReads() {
+  if (!mrData) { try { mrData = await api("/api/module-reads"); } catch (e) { return; } }
+  const total = mrData.modules.reduce((n, m) => n + m.jobs.length, 0);
+  $("#mrCount").textContent = total + " readings across " + mrData.modules.length + " modules";
+  const sel = $("#mrModule"), keep = sel.value;
+  sel.innerHTML = `<option value="">All modules</option>` + mrData.modules.map(m =>
+    `<option value="${esc(m.sgbd)}">${esc(m.name)} (${esc(m.short)}, ${m.jobs.length})</option>`).join("");
+  sel.value = keep; $("#mrCard").hidden = false; renderModuleReads();
+}
+function renderModuleReads() {
+  const mod = $("#mrModule").value, q = $("#mrSearch").value.trim().toLowerCase();
+  mrShown = [];
+  for (const m of mrData.modules) {
+    if (mod && m.sgbd !== mod) continue;
+    for (const j of m.jobs) {
+      const hay = (j.title + " " + j.job + " " + j.results.join(" ") + " " + m.short + " " + m.name).toLowerCase();
+      if (!q || q.split(/\s+/).every(w => hay.includes(w))) mrShown.push([m, j]);
+    }
+  }
+  $("#mrAll").disabled = !mrShown.length || mrShown.length > 80;
+  $("#mrAll").title = mrShown.length > 80 ? "Pick a module or search first (80 readings at most)" : "";
+  let last = null;
+  $("#mrList").innerHTML = mrShown.length ? mrShown.map(([m, j], i) => (m !== last ? (last = m,
+      `<h3 class="rd-sys">${esc(m.name)} <span class="hint">${esc(m.short)} · 0x${esc(m.address)}</span></h3>`) : "") +
+    `<div class="svc"><div><b>${esc(j.title)}</b> <span class="hint"><code>${esc(j.req)}</code> · ${esc(j.job)}</span>
+      ${j.results.length ? `<div class="hint">Holds: ${esc(j.results.slice(0, 8).join(", ").toLowerCase().replace(/_/g, " "))}${j.results.length > 8 ? " and " + (j.results.length - 8) + " more" : ""}</div>` : ""}
+      <p class="mono" id="mr-${i}"></p></div>
+      <button class="btn" data-mr="${i}">Read</button></div>`).join("")
+    : `<div class="empty">Nothing matches.</div>`;
+  document.querySelectorAll("[data-mr]").forEach(b => b.onclick = () => readModuleOne(+b.dataset.mr));
+}
+async function readModuleOne(i) {
+  const [m, j] = mrShown[i], el = document.getElementById("mr-" + i); el.textContent = "Reading…";
+  try { const r = await api("/api/module-reads/read", {sgbd: m.sgbd, job: j.job});
+    el.textContent = r.ok ? "Answer: " + r.reply + (r.data ? "  (data " + r.data + ")" : "") : "No reading: " + r.error;
+  } catch (e) { el.textContent = e.message; }
+}
+$("#mrModule").onchange = renderModuleReads;
+$("#mrSearch").oninput = renderModuleReads;
+$("#mrAll").onclick = async () => { $("#mrAll").disabled = true;
+  for (let i = 0; i < mrShown.length; i++) await readModuleOne(i); $("#mrAll").disabled = false; };
 async function openService(key) {
   const f = svcList.find(x => x.key === key); svcCurrent = f;
   $("#svcTitle").textContent = f.title; $("#svcSummary").textContent = f.summary;

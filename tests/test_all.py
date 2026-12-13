@@ -10,7 +10,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from wrenchlight import dtc, probe, telegram as tg  # noqa: E402
+from wrenchlight import bmwjobs, dtc, probe, telegram as tg  # noqa: E402
 from wrenchlight.diag import Diagnostics  # noqa: E402
 from wrenchlight.links import BmwFastTcpLink, ElmTcpLink, GuardError, SimLink  # noqa: E402
 from wrenchlight.simulator import SimServer  # noqa: E402
@@ -346,6 +346,23 @@ class EvidenceTests(unittest.TestCase):
 
     Fixture provenance: M3C = Tool32 _TEL_AUFTRAG published for an MSS60 DME (forums.m3cutters.co.uk
     thread 240363; a different DME, and Tool32 shows no checksum). Everything else here is synthetic."""
+
+    def test_module_reads_catalogue_is_reads_only_and_runs(self):
+        cat = bmwjobs.module_reads()
+        jobs = [(m, j) for m in cat["modules"] for j in m["jobs"]]
+        self.assertGreater(len(jobs), 300)
+        for m, j in jobs:
+            req = bytes.fromhex(j["req"])
+            self.assertIn(req[0], (0x21, 0x22), j["job"])
+            self.assertNotRegex(j["job"], "ISN|SCHLUESSEL|TRANSPONDER|FLASH|EWS", j["job"])
+            self.assertTrue(j["title"])
+        tmp = tempfile.mkdtemp()
+        r = bmwjobs.run_module_read(SimLink(), "n62_tue2", "STATUS_SYSTEMCHECK_PM_INFO_2", tmp)
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(r["reply"].startswith("62 40 23"))
+        self.assertEqual(len(os.listdir(tmp)), 1)
+        with self.assertRaises(bmwjobs.ReadError):
+            bmwjobs.run_module_read(SimLink(), "n62_tue2", "STEUERN_BATTERIETAUSCH_REGISTRIEREN", tmp)
 
     def test_header_matches_tool32_capture(self):
         # M3C: "8A 12 F1 31 30 00 00 00 10 00 00 00 00" (no checksum shown by Tool32)
