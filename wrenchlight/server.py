@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, backup as backup_mod, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share, systems
+from . import __version__, backup as backup_mod, battery, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share, systems
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -181,6 +181,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"functions": STATE.runner.catalogue()})
             if u.path == "/api/readings":
                 return self._json({"readings": bmwjobs.readings()})
+            if u.path == "/api/module-reads":
+                return self._json(bmwjobs.module_reads())
             if u.path == "/api/reports":
                 return self._json({"reports": reports.listing()})
             if u.path == "/api/report":
@@ -251,10 +253,19 @@ class Handler(BaseHTTPRequestHandler):
                 r = systems.save_battery_test(b.get("test"))
                 STATE.add_log("info", "Battery drain test saved: %s (%d samples)" % (r["path"], r["samples"]))
                 return self._json(r)
+            if u.path == "/api/battery/history":
+                km = b.get("fitted_km")
+                r = battery.history(self._need_diag().link, int(km) if str(km or "").isdigit() else None)
+                STATE.add_log("info", "Battery history read: %s" % (r["saved"]))
+                return self._json(r)
             if u.path == "/api/readings/read":
                 diag = self._need_diag()
                 r = bmwjobs.run_read(diag.link, str(b.get("key", "")))
                 STATE.add_log("info", "Reading %s: %s" % (r["key"], r.get("reply") or r.get("error")))
+                return self._json(r)
+            if u.path == "/api/module-reads/read":
+                r = bmwjobs.run_module_read(self._need_diag().link, str(b.get("sgbd", "")), str(b.get("job", "")))
+                STATE.add_log("info", "Reading %s %s: %s" % (r["sgbd"], r["job"], r.get("reply") or r.get("error")))
                 return self._json(r)
             if u.path == "/api/reports/save":
                 r = reports.save(b.get("report"))
@@ -275,7 +286,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _fail(self, e: Exception) -> None:
         kind = {GuardError: 403, LinkError: 502, TimeoutError: 504, DiagError: 422,
-                Unlicensed: 402, LicenceError: 400, service.ServiceError: 409, reports.ReportError: 400}.get(type(e), 500)
+                Unlicensed: 402, LicenceError: 400, service.ServiceError: 409, reports.ReportError: 400,
+                bmwjobs.ReadError: 400}.get(type(e), 500)
         STATE.add_log("error", "%s: %s" % (type(e).__name__, e))
         self._json({"error": str(e) or type(e).__name__}, kind)
 
@@ -292,8 +304,9 @@ class RemoteHandler(Handler):
         # Viewers watch; anything that changes the car only runs from the main device.
         changes_car = self.command == "POST" and (path.startswith("/api/service/") or path == "/api/clear"
                                                    or path.startswith("/api/readings/")
+                                                   or path.startswith("/api/module-reads/")
                                                    or path == "/api/backup")
-        changes_car = changes_car or path == "/api/battery/save"
+        changes_car = changes_car or path in ("/api/battery/save", "/api/battery/history")
         # Viewers can read saved reports but not delete them or change the notes on this device.
         changes_files = self.command == "POST" and path in ("/api/reports/delete", "/api/notes")
         return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car or changes_files

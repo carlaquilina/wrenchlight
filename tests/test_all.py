@@ -10,7 +10,7 @@ import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from wrenchlight import dtc, probe, telegram as tg  # noqa: E402
+from wrenchlight import bmwjobs, dtc, probe, telegram as tg  # noqa: E402
 from wrenchlight.diag import Diagnostics  # noqa: E402
 from wrenchlight.links import BmwFastTcpLink, ElmTcpLink, GuardError, SimLink  # noqa: E402
 from wrenchlight.simulator import SimServer  # noqa: E402
@@ -167,6 +167,50 @@ class ServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(self.service.ServiceError, "check first"):
             self.runner.run("clear-all-faults", "clear-all-faults")  # each run needs a new check
 
+    def test_battery_history_and_registration_proof(self):
+        import dataclasses
+        from wrenchlight import battery
+        with tempfile.TemporaryDirectory() as d:
+            h = battery.history(self.link, fitted_km=175000, capture_dir=d)
+            self.assertEqual(len(os.listdir(d)), 1)
+        self.assertEqual(h["pm1"]["confidence"], "confirmed")
+        self.assertEqual(h["pm1"]["registrations"][0]["km"], 121050)
+        self.assertEqual(h["pm2"]["registered_capacity_ah"], 80)
+        self.assertTrue(any("NOT registered" in f["text"] for f in h["findings"]))
+        # Without Carl's OK the trial can't send anything (he approved it 2026-12-13).
+        self.assertIn("battery-register", self.service.TRIAL_APPROVED)
+        old = self.service.TRIAL_APPROVED
+        self.service.TRIAL_APPROVED = old - {"battery-register"}
+        try:
+            self.runner.check("battery-register")
+            with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+                self.runner.run("battery-register", "battery-register")
+        finally:
+            self.service.TRIAL_APPROVED = old
+        try:
+            self.runner.check("battery-register")
+            r = self.runner.run("battery-register", "battery-register")
+        finally:
+            self.service.TRIAL_APPROVED = old
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(r["proof"]["proven"], r["proof"])
+        self.assertEqual(r["history"]["pm1"]["registrations"][0]["km"], r["history"]["pm1"]["km_now"])
+
+    def test_pm1_decoder_refuses_garbage(self):
+        from wrenchlight import battery
+        self.assertEqual(battery.decode_pm1(bytes(range(60)))["confidence"], "none")
+        self.assertEqual(battery.verdict({"confidence": "none"}, {})[0]["level"], "info")
+
+    def test_new_trials_need_carls_ok(self):
+        for k in ("dme-fuel-pump", "kombi-gauge-test", "window-init-front", "dme-valvetronic-learn", "dme-adaptations-reset"):
+            f = self.service.BY_KEY[k]
+            self.assertEqual(f.status, "trial", k)
+            self.assertTrue(f.steps, k)
+        for f in self.service.FUNCTIONS:  # every switch-on is followed by a hand-back that always runs
+            for i, st in enumerate(f.steps):
+                if st.request[:1] == b"\x30" and st.request[2:3] == b"\x07" and f.system == "engine":
+                    self.assertTrue(f.steps[i + 1].always and f.steps[i + 1].request == st.request[:2] + b"\x00", f.key)
+
     def test_demo_catalogue_matches(self):
         src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "demo", "mock-api.js")).read()
         line = next(x for x in src.splitlines() if x.strip().startswith("const SERVICE = "))
@@ -305,6 +349,23 @@ class EvidenceTests(unittest.TestCase):
 
     Fixture provenance: M3C = Tool32 _TEL_AUFTRAG published for an MSS60 DME (forums.m3cutters.co.uk
     thread 240363; a different DME, and Tool32 shows no checksum). Everything else here is synthetic."""
+
+    def test_module_reads_catalogue_is_reads_only_and_runs(self):
+        cat = bmwjobs.module_reads()
+        jobs = [(m, j) for m in cat["modules"] for j in m["jobs"]]
+        self.assertGreater(len(jobs), 300)
+        for m, j in jobs:
+            req = bytes.fromhex(j["req"])
+            self.assertIn(req[0], (0x21, 0x22), j["job"])
+            self.assertNotRegex(j["job"], "ISN|SCHLUESSEL|TRANSPONDER|FLASH|EWS", j["job"])
+            self.assertTrue(j["title"])
+        tmp = tempfile.mkdtemp()
+        r = bmwjobs.run_module_read(SimLink(), "n62_tue2", "STATUS_SYSTEMCHECK_PM_INFO_2", tmp)
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(r["reply"].startswith("62 40 23"))
+        self.assertEqual(len(os.listdir(tmp)), 1)
+        with self.assertRaises(bmwjobs.ReadError):
+            bmwjobs.run_module_read(SimLink(), "n62_tue2", "STEUERN_BATTERIETAUSCH_REGISTRIEREN", tmp)
 
     def test_header_matches_tool32_capture(self):
         # M3C: "8A 12 F1 31 30 00 00 00 10 00 00 00 00" (no checksum shown by Tool32)
@@ -462,7 +523,8 @@ class EvidenceTests(unittest.TestCase):
         reg = bmwjobs.BY_KEY["dme-battery-register"]
         self.assertFalse(reg.read_only)
         self.assertEqual(reg.request, bytes.fromhex("31 30 00 10 00"))  # BMWDB n62_tue2 '0x3130001000'
-        self.assertEqual(service.BY_KEY["battery-register"].status, "planned")
+        self.assertEqual(service.BY_KEY["battery-register"].status, "trial")
+        self.assertEqual(service.BY_KEY["battery-register"].steps[0].request, reg.request)
         for f in service.FUNCTIONS:
             if f.status == "ready":
                 self.assertIn(f.key, ("clear-all-faults", "window-driver-open", "window-driver-close"))

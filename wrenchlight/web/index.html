@@ -264,6 +264,12 @@ html.native .tile { background: color-mix(in srgb, var(--panel) 82%, transparent
 .dres table td { font-variant-numeric: tabular-nums; }
 .dres .verdict { margin: 10px 0 0; padding-left: 18px; } .dres .verdict li { margin: 4px 0; }
 @media (max-width: 760px) { .bathero { grid-template-columns: 1fr; } }
+.regtab { border-collapse: collapse; margin: 8px 0; font-size: 13px; width: auto; } .regtab td, .regtab th { padding: 4px 14px 4px 0; text-align: left; }
+.regtab th { color: var(--muted); font-weight: 600; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
+.facts div { display: flex; flex-direction: column; gap: 2px; } .facts span { color: var(--muted); font-size: 12px; }
+#regOut .verdict { margin: 10px 0 0; padding-left: 18px; } #regOut .verdict li { margin: 4px 0; }
+.verdict li.ok { color: var(--ok); } .verdict li.bad { color: var(--bad, #d33); } .verdict li.warn { color: var(--warn); }
 .subh { font-size: 13px; color: var(--muted); font-weight: 600; margin: 6px 0 8px; }
 .howto { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
 .ctrlgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -513,6 +519,11 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
         </div>
         <div class="ctrl batchart"><div class="row" style="justify-content:space-between;align-items:center"><h3>Last 10 minutes</h3><span class="hint" id="batRate"></span></div>
           <canvas id="batCanvas" height="170"></canvas></div>
+        <div class="ctrl" id="regCard"><div class="row" style="justify-content:space-between;align-items:center"><h3>Battery registration</h3><span class="hint" id="regConf"></span></div>
+          <p>The engine computer remembers the mileage of the last five battery registrations. Compare them with when your battery was fitted to see whether it was ever registered.</p>
+          <div class="row" style="align-items:flex-end"><div><label>Battery fitted at about (km, optional)</label><input id="regFitted" inputmode="numeric" placeholder="e.g. 175000" style="width:180px"></div>
+            <button class="btn primary" id="regRead">Read registration history</button><button class="btn" data-run="battery-register">Register a new battery…</button></div>
+          <div id="regOut"></div></div>
         <div class="ctrl" id="drainCard"><h3>Drain test: is it the head unit?</h3>
           <p>Ignition on, engine off. Wrenchlight watches the voltage while you follow three steps, then tells you what it found. Takes about 9 minutes; keep this screen open.</p>
           <div id="drainSteps"></div>
@@ -523,7 +534,7 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
             <div class="row"><div><label>Type</label><select id="batType"><option value="agm">AGM</option><option value="efb">EFB</option><option value="wet">Standard (flooded)</option></select></div>
               <div><label>Capacity</label><select id="batAh"><option>70</option><option>80</option><option selected>90</option><option>95</option><option>105</option></select></div></div>
             <p class="hint" style="margin:10px 0 0">The X5 4.8i came with a 90 Ah AGM. If yours is AGM but the car was told "standard", or the capacity differs, the alternator charges it to the wrong voltage and it slowly runs flat.</p></div>
-          <div class="ctrl"><h3>Battery memory in the engine computer</h3><p>Registered capacity, health, charge history, the last five battery changes and the overnight drain history. Read and saved as raw bytes; I decode them from your first capture.</p>
+          <div class="ctrl"><h3>Battery memory, raw</h3><p>Saves every battery answer from the engine computer (sensor, alternator, condition memory) as raw bytes, for a closer look later.</p>
             <div class="row"><button class="btn" id="batMem">Read and save</button></div><div id="batMemOut" class="mono hint" style="margin-top:8px;white-space:pre-wrap"></div></div>
         </div>
         <div class="explain"><b>Why a car goes flat after 10 to 20 minutes of radio</b><br>A healthy, charged 90 Ah battery runs a head unit for hours. If it dies in minutes, the battery was already low or has lost capacity. On an E70 the usual causes are: a new battery that was never registered or is coded as the wrong type, so it's never charged fully; a battery that has aged; or a head unit wired to permanent power that keeps the car's network awake overnight. The drain test and the battery memory tell these apart.</div>
@@ -536,7 +547,34 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
           <div class="ctrl"><h3>Passenger's window</h3><p>One second per press.</p>
             <div class="row"><button class="btn" data-run="window-passenger-open">Down</button><button class="btn" data-run="window-passenger-close">Up</button></div></div>
         </div>
+        <div class="ctrlgrid"><div class="ctrl"><h3>Initialise the front windows</h3><p>After a battery disconnect or a new regulator, one-touch and anti-trap stop working until the windows learn their end positions again. Both front windows move on their own for a few seconds.</p>
+            <div class="row"><button class="btn" data-run="window-init-front">Initialise…</button></div></div></div>
         <p class="hint">Window status from the light module (not decoded yet): <span class="mono" id="winRaw">–</span></p>
+      </div>
+
+      <div data-panel="engine" hidden>
+        <div class="explain">Switch engine parts on from the engine computer to prove they and their wiring work. Each test runs for a few seconds, then always hands the part back. Ignition on, engine off.</div>
+        <div class="ctrlgrid" id="engTests"></div>
+        <h3 class="subh">Learning and adaptations</h3>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Valvetronic stops</h3><p>After replacing a Valvetronic motor, its sensor or the eccentric shaft. Start, wait about a minute, then Finish to read the result.</p>
+            <div class="row"><button class="btn" data-run="dme-valvetronic-learn">Start…</button><button class="btn" data-run="dme-valvetronic-learn-stop">Finish…</button><button class="btn" data-read="dme-vvt-learn-status">Status</button></div><div class="mono hint" data-out="dme-vvt-learn-status"></div></div>
+          <div class="ctrl"><h3>Intake flap (DISA) stops</h3><p>After replacing the DISA actuator. Start, wait a few seconds, then Finish.</p>
+            <div class="row"><button class="btn" data-run="dme-disa-learn">Start…</button><button class="btn" data-run="dme-disa-learn-stop">Finish…</button><button class="btn" data-read="dme-disa-learn-status">Status</button></div><div class="mono hint" data-out="dme-disa-learn-status"></div></div>
+          <div class="ctrl"><h3>Fuel tank leak test</h3><p>The engine computer's own evaporative leak test (DMTL). Takes a few minutes.</p>
+            <div class="row"><button class="btn" data-run="dme-leak-test">Start…</button><button class="btn" data-run="dme-leak-test-stop">Finish…</button><button class="btn" data-read="dme-leak-test-status">Status</button></div><div class="mono hint" data-out="dme-leak-test-status"></div></div>
+          <div class="ctrl"><h3>Reset engine adaptations</h3><p>Clears the learned mixture and idle values, for example after fixing a vacuum leak or replacing an injector or sensor.</p>
+            <div class="row"><button class="btn" data-run="dme-adaptations-reset">Reset…</button></div></div>
+        </div>
+      </div>
+      <div data-panel="cluster" hidden>
+        <div class="ctrlgrid">
+          <div class="ctrl"><h3>Gauge and warning light test</h3><p>Sweeps every needle and lights every warning lamp once, to find a sticking gauge or a dead lamp.</p>
+            <div class="row"><button class="btn" data-run="kombi-gauge-test">Run the test…</button></div></div>
+          <div class="ctrl"><h3>Cluster data</h3><p>Odometer, check-control messages showing now and their history, fuel level, outside temperature and weekly mileage. Read-only; every answer is saved.</p>
+            <div class="row"><button class="btn primary" id="kombiRead">Read the cluster</button></div></div>
+        </div>
+        <div id="kombiOut"></div>
       </div>
 
       <div data-panel="backup" hidden>
@@ -552,6 +590,16 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
           <p class="hint">Read-only: battery, parking brake, air suspension, engine adaptations, transfer case and key battery. These requests come from BMW's own job notes for your modules, so the answer shows as raw bytes for now. Each answer is saved to the captures folder so it can be decoded.</p>
           <div class="row" style="margin:8px 0"><button class="btn" id="rdAll">Read all</button></div>
           <div id="rdList"></div>
+        </div>
+        <div class="card" id="mrCard" hidden>
+          <h3>Every module</h3>
+          <p class="hint">Read-only. All the readings BMW lists for each module in your car, <span id="mrCount"></span>. Answers show as raw bytes with BMW's names for what they hold, and each one is saved to the captures folder. Key and immobiliser data is left out on purpose.</p>
+          <div class="row" style="margin:8px 0;gap:8px;flex-wrap:wrap">
+            <select id="mrModule"></select>
+            <input id="mrSearch" placeholder="Search, e.g. battery, voltage, km" autocomplete="off" style="flex:1;min-width:180px">
+            <button class="btn" id="mrAll">Read all shown</button>
+          </div>
+          <div id="mrList"></div>
         </div>
       </div>
 
@@ -838,6 +886,8 @@ const ICON = {
   "windows": '<path d="M4 19V9l6-5h10v15z"/><path d="M4 12h16"/>',
   "battery": '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V5h3v2M14 7V5h3v2M7 13h3M15.5 11.5v3M14 13h3"/>',
   "backup": '<path d="M4 7h16v13H4zM4 7l2-3h12l2 3M12 10v6M9 13l3 3 3-3"/>',
+  "engine": '<path d="M4 10h2V8h4V6h4v2h3l2 2h1v6h-1l-2 2H9l-3-3H4z"/><path d="M12 6V4M10 4h4"/>',
+  "cluster": '<path d="M3 15a9 9 0 0 1 18 0"/><path d="M12 15l4-5"/><circle cx="12" cy="15" r="1.2"/><path d="M5 19h14"/>',
   "readings": '<path d="M5 5h14M5 10h14M5 15h9M5 20h6"/><circle cx="18" cy="18" r="2.5"/>',
   "more": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>',
 };
@@ -845,9 +895,11 @@ const SYSTEMS = [
   {key: "air-suspension", title: "Air suspension", blurb: "Rear ride heights live, with min and max. Let each bag down or pump it up.", live: true},
   {key: "parking-brake", title: "Parking brake", blurb: "Live cable force, motor current and switch. Release fully for work.", live: true},
   {key: "battery", title: "Battery and charging", blurb: "Live voltage, charging check, and a drain test to find what flattens the battery.", live: true},
-  {key: "windows", title: "Windows", blurb: "Move the front windows a second at a time.", live: true},
+  {key: "windows", title: "Windows", blurb: "Move the front windows a second at a time, or teach them their end positions.", live: true},
+  {key: "engine", title: "Engine tests and learning", blurb: "Run the fuel pump, fans and lamps; learn Valvetronic and intake flap stops; tank leak test."},
+  {key: "cluster", title: "Instrument cluster", blurb: "Gauge test, odometer, check-control messages and their history."},
   {key: "backup", title: "Back up the car", blurb: "Save every module's identity and coding to a file. Read-only."},
-  {key: "readings", title: "Module readings", blurb: "Battery history, transfer case, VANOS, key battery and more. Read-only."},
+  {key: "readings", title: "Module readings", blurb: "Every module: 415 BMW readings, searchable. Read-only."},
   {key: "more", title: "Service, adaptations and coding", blurb: "Clear faults now. Resets, adaptations and coding as they're proven."},
 ];
 let sysN = 0, sysCache = {};
@@ -858,11 +910,11 @@ async function loadService() {
   catch (e) {  // engines without service functions yet (older Android builds) just don't show the tab
     if (/not found/i.test(e.message)) { document.querySelector('nav button[data-tab="service"]').hidden = true; return; }
     svcList = []; }
-  renderTiles(); renderMore(); loadReadings();
+  renderTiles(); renderMore(); loadReadings(); loadModuleReads(); renderEngine();
   document.querySelectorAll("[data-run]").forEach(b => {
     const f = svcList.find(x => x.key === b.dataset.run);
     b.disabled = !(f && (f.runnable ?? f.status === "ready"));
-    b.title = f ? f.summary : "";
+    b.title = f ? (f.runnable ?? f.status === "ready" ? f.summary : f.status === "trial" ? "Built from BMW's job file for your module; unlocks once you OK it." : "Coming later") : "";
     b.onclick = () => openService(b.dataset.run);
   });
   if (sysOpen) openSystem(sysOpen);
@@ -871,7 +923,8 @@ function renderTiles() {
   $("#svcTiles").innerHTML = SYSTEMS.map((s, i) => {
     const fs = svcList.filter(f => f.system === s.key), n = fs.filter(f => f.runnable ?? f.status === "ready").length;
     const st = s.key === "more" ? `${svcList.filter(f => !f.system && (f.runnable ?? f.status === "ready")).length} ready · ${svcList.filter(f => !f.system && !(f.runnable ?? f.status === "ready")).length} coming`
-      : s.live ? `<i class="dot ok"></i> Live values${n ? ` · ${n} control${n === 1 ? "" : "s"}` : ""}` : `<i class="dot ok"></i> Read-only`;
+      : s.live ? `<i class="dot ok"></i> Live values${n ? ` · ${n} control${n === 1 ? "" : "s"}` : ""}`
+      : fs.length ? `<i class="dot ${n ? "ok" : "warn"}"></i> ${n ? `${n} control${n === 1 ? "" : "s"}` : `${fs.length} controls, awaiting your OK`}` : `<i class="dot ok"></i> Read-only`;
     return `<button class="tile" style="--i:${i}" data-sys="${s.key}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[s.key]}</svg>
       <b>${esc(s.title)}</b><p>${esc(s.blurb)}</p><span class="st">${st}</span></button>`; }).join("");
   document.querySelectorAll("[data-sys]").forEach(b => b.onclick = () => openSystem(b.dataset.sys));
@@ -879,7 +932,7 @@ function renderTiles() {
 function svcRow(f) {
   const can = f.runnable ?? f.status === "ready";
   return `<div class="svc"><div><b>${esc(f.title)}</b> <span class="tag ${f.risk}">${SVC_RISK[f.risk]}</span><p>${esc(f.summary)}</p></div>
-    ${can ? `<button class="btn" data-svc="${f.key}">Start…</button>` : `<span class="soonpill">Coming later</span>`}</div>`;
+    ${can ? `<button class="btn" data-svc="${f.key}">Start…</button>` : `<span class="soonpill">${f.status === "trial" ? "Needs your OK" : "Coming later"}</span>`}</div>`;
 }
 function renderMore() {
   $("#svcGroups").innerHTML = Object.entries(SVC_GROUPS).map(([g, name]) => {
@@ -895,7 +948,8 @@ function openSystem(key) {
   $("#sysFoot").hidden = !s.live || key === "windows"; $("#sysRaw").hidden = true;
   $("#sysNote").textContent = key === "battery" ? "Voltage and engine speed are standard OBD values from the engine computer. The battery sensor's own answers are saved raw with each drain test."
     : "Numbers are decoded from BMW's notes for your module. If one looks wrong, the raw bytes show what the car sent."; $("#sysRawBtn").textContent = "Show raw bytes";
-  const later = svcList.filter(f => f.system === key && !(f.runnable ?? f.status === "ready"));
+  const shown = new Set([...document.querySelectorAll(`[data-panel="${key}"] [data-run]`)].map(b => b.dataset.run));
+  const later = svcList.filter(f => f.system === key && !(f.runnable ?? f.status === "ready") && !shown.has(f.key));
   $("#sysPlanned").innerHTML = later.length ? `<h3 class="subh">Coming later for this system</h3>` + later.map(svcRow).join("") : "";
   stopSys(); sysPaused = false; sysN = 0; $("#sysPause").textContent = "Pause live";
   if (s.live) sysTick();
@@ -1155,6 +1209,48 @@ $("#bkGo").onclick = async () => {
   $("#bkGo").disabled = false;
 };
 $("#rdAll").onclick = async () => { for (const r of rdList) await readOne(r.key); };
+let mrData = null, mrShown = [];
+async function loadModuleReads() {
+  if (!mrData) { try { mrData = await api("/api/module-reads"); } catch (e) { return; } }
+  const total = mrData.modules.reduce((n, m) => n + m.jobs.length, 0);
+  $("#mrCount").textContent = total + " readings across " + mrData.modules.length + " modules";
+  const sel = $("#mrModule"), keep = sel.value;
+  sel.innerHTML = `<option value="">All modules</option>` + mrData.modules.map(m =>
+    `<option value="${esc(m.sgbd)}">${esc(m.name)} (${esc(m.short)}, ${m.jobs.length})</option>`).join("");
+  sel.value = keep; $("#mrCard").hidden = false; renderModuleReads();
+}
+function renderModuleReads() {
+  const mod = $("#mrModule").value, q = $("#mrSearch").value.trim().toLowerCase();
+  mrShown = [];
+  for (const m of mrData.modules) {
+    if (mod && m.sgbd !== mod) continue;
+    for (const j of m.jobs) {
+      const hay = (j.title + " " + j.job + " " + j.results.join(" ") + " " + m.short + " " + m.name).toLowerCase();
+      if (!q || q.split(/\s+/).every(w => hay.includes(w))) mrShown.push([m, j]);
+    }
+  }
+  $("#mrAll").disabled = !mrShown.length || mrShown.length > 80;
+  $("#mrAll").title = mrShown.length > 80 ? "Pick a module or search first (80 readings at most)" : "";
+  let last = null;
+  $("#mrList").innerHTML = mrShown.length ? mrShown.map(([m, j], i) => (m !== last ? (last = m,
+      `<h3 class="rd-sys">${esc(m.name)} <span class="hint">${esc(m.short)} · 0x${esc(m.address)}</span></h3>`) : "") +
+    `<div class="svc"><div><b>${esc(j.title)}</b> <span class="hint"><code>${esc(j.req)}</code> · ${esc(j.job)}</span>
+      ${j.results.length ? `<div class="hint">Holds: ${esc(j.results.slice(0, 8).join(", ").toLowerCase().replace(/_/g, " "))}${j.results.length > 8 ? " and " + (j.results.length - 8) + " more" : ""}</div>` : ""}
+      <p class="mono" id="mr-${i}"></p></div>
+      <button class="btn" data-mr="${i}">Read</button></div>`).join("")
+    : `<div class="empty">Nothing matches.</div>`;
+  document.querySelectorAll("[data-mr]").forEach(b => b.onclick = () => readModuleOne(+b.dataset.mr));
+}
+async function readModuleOne(i) {
+  const [m, j] = mrShown[i], el = document.getElementById("mr-" + i); el.textContent = "Reading…";
+  try { const r = await api("/api/module-reads/read", {sgbd: m.sgbd, job: j.job});
+    el.textContent = r.ok ? "Answer: " + r.reply + (r.data ? "  (data " + r.data + ")" : "") : "No reading: " + r.error;
+  } catch (e) { el.textContent = e.message; }
+}
+$("#mrModule").onchange = renderModuleReads;
+$("#mrSearch").oninput = renderModuleReads;
+$("#mrAll").onclick = async () => { $("#mrAll").disabled = true;
+  for (let i = 0; i < mrShown.length; i++) await readModuleOne(i); $("#mrAll").disabled = false; };
 async function openService(key) {
   const f = svcList.find(x => x.key === key); svcCurrent = f;
   $("#svcTitle").textContent = f.title; $("#svcSummary").textContent = f.summary;
@@ -1172,6 +1268,68 @@ async function openService(key) {
   const upd = () => { $("#svcGo").disabled = !boxes.every(b => b.checked); };
   boxes.forEach(b => b.onchange = upd); upd();
 }
+
+// --- engine tests, cluster, battery registration ----------------------------
+function renderEngine() {
+  const fs = svcList.filter(f => f.system === "engine" && f.group === "component");
+  $("#engTests").innerHTML = fs.map(f => `<div class="ctrl"><h3>${esc(f.title)}</h3><p>${esc(f.summary)}</p>
+    <div class="row"><button class="btn" data-run="${f.key}">Run…</button></div></div>`).join("");
+}
+async function readKey(key) {
+  const r = await api("/api/readings/read", {key});
+  return r;
+}
+document.addEventListener("click", async ev => {
+  const b = ev.target.closest("[data-read]"); if (!b) return;
+  const out = document.querySelector(`[data-out="${b.dataset.read}"]`); if (out) out.textContent = "Reading…";
+  try { const r = await readKey(b.dataset.read); if (out) out.textContent = r.ok ? "Answer: " + r.reply : "No answer: " + r.error; }
+  catch (e) { if (out) out.textContent = e.message; }
+});
+try { $("#regFitted").value = localStorage.getItem("batFittedKm") || ""; } catch (e) {}
+$("#regFitted").onchange = () => { try { localStorage.setItem("batFittedKm", $("#regFitted").value.replace(/\D/g, "")); } catch (e) {} };
+const LV = {ok: "ok", warn: "warn", bad: "bad", info: ""};
+function paintHistory(h, el) {
+  const p1 = h.pm1 || {}, p2 = h.pm2 || {};
+  const conf = {confirmed: "Decoded and cross-checked", likely: "Decoded (layout matches BMW's field list)", doubtful: "Decoded, but the numbers look odd", none: "Not decoded"}[p1.confidence] || "";
+  $("#regConf").textContent = conf;
+  const regs = (p1.registrations || []).map(r => `<tr><td>${esc(r.which)}</td><td>${r.km ? fmt(r.km) + " km" : "–"}</td><td>${r.km && p1.km_now ? fmt(p1.km_now - r.km) + " km ago" : ""}</td></tr>`).join("");
+  const facts = [
+    p1.km_now != null ? ["Mileage (engine computer)", fmt(p1.km_now) + " km"] : null,
+    h.odometer != null ? ["Mileage (instrument cluster)", fmt(h.odometer) + " km"] : null,
+    p2.registered_capacity_ah ? ["Registered capacity", p2.registered_capacity_ah + " Ah"] : null,
+    p2.health_offset_pct != null ? ["Health correction learned", (p2.health_offset_pct > 0 ? "+" : "") + fmt(p2.health_offset_pct, 1) + " %"] : null,
+    p2.charge_pct_days ? ["Charge level, today and 5 days back", p2.charge_pct_days.map(v => v + "%").join(" · ")] : null,
+    p1.charged_total_ah != null ? ["Charged / discharged in total", fmt(p1.charged_total_ah) + " / " + fmt(p1.discharged_total_ah) + " Ah"] : null,
+  ].filter(Boolean);
+  const bands = p1.hours_at_charge ? `<div class="hint" style="margin-top:6px">Hours spent at each charge level: ${Object.entries(p1.hours_at_charge).map(([k, v]) => `${esc(k)} ${fmt(v)} h`).join(" · ")}</div>` : "";
+  el.innerHTML = `<ul class="verdict">${(h.findings || []).map(f => `<li class="${LV[f.level] || ""}">${esc(f.text)}</li>`).join("")}</ul>
+    ${regs ? `<table class="regtab"><tr><th>Registration</th><th>At</th><th></th></tr>${regs}</table>` : ""}
+    ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>` : ""}${bands}
+    <details class="hint" style="margin-top:8px"><summary>Raw answers</summary><div class="mono" style="white-space:pre-wrap">${Object.entries(h.raw || {}).map(([k, v]) => `${esc(k)}: ${esc(v || (h.errors || {})[k] || "–")}`).join("\n")}</div>
+    <div>Saved: <span class="mono">${esc(h.saved || "")}</span></div></details>`;
+}
+$("#regRead").onclick = async () => {
+  const el = $("#regOut"); el.innerHTML = `<div class="empty">Reading the engine computer and the cluster…</div>`;
+  try { paintHistory(await api("/api/battery/history", {fitted_km: $("#regFitted").value.replace(/\D/g, "")}), el); }
+  catch (e) { el.innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
+};
+function ccIds(reply) {  // STATUS_CHECKCONTROL_LESEN: count, then 2 bytes per active message
+  const b = (reply || "").split(" ").slice(2).map(x => parseInt(x, 16)); if (!b.length) return null;
+  const ids = []; for (let i = 1; i + 1 < b.length && ids.length < b[0]; i += 2) ids.push(b[i] << 8 | b[i + 1]);
+  return ids;
+}
+$("#kombiRead").onclick = async () => {
+  const el = $("#kombiOut"); el.innerHTML = `<div class="empty">Reading the cluster…</div>`;
+  const keys = ["kombi-odometer", "kombi-cc-active", "kombi-cc-history", "kombi-tank", "kombi-outside-temp", "kombi-weekly-km", "kombi-voltage", "kombi-kl30-hours"];
+  const rows = [];
+  for (const k of keys) { let r; try { r = await readKey(k); } catch (e) { r = {ok: false, error: e.message, what: k}; }
+    let dec = "";
+    if (r.ok && k === "kombi-cc-active") { const ids = ccIds(r.reply); dec = ids ? (ids.length ? `${ids.length} message${ids.length === 1 ? "" : "s"} showing: ID ${ids.join(", ")}` : "No messages showing") : ""; }
+    if (r.ok && k === "kombi-odometer") { const b = r.data.split(" ").map(x => parseInt(x, 16)); if (b.length >= 3) dec = fmt(b[0] << 16 | b[1] << 8 | b[2]) + " km"; }
+    rows.push(`<div class="svc"><div><b>${esc(r.what || k)}</b>${dec ? `<p>${esc(dec)}</p>` : ""}<p class="mono hint">${esc(r.ok ? r.reply : "No answer: " + r.error)}</p></div></div>`);
+    el.innerHTML = `<div class="card">${rows.join("")}</div>`; }
+  el.innerHTML += `<p class="hint">Saved in Wrenchlight → captures. Check-control IDs are BMW's message numbers; the history's layout gets decoded from your first reading.</p>`;
+};
 $("#svcCancel").onclick = () => $("#svcDlg").close();
 $("#svcGo").onclick = async () => {
   const f = svcCurrent; $("#svcGo").disabled = true; $("#svcResult").innerHTML = `<div class="empty">Working…</div>`;
@@ -1180,7 +1338,9 @@ $("#svcGo").onclick = async () => {
     $("#svcResult").innerHTML = `<p class="${r.ok ? "ok" : "bad"}">${r.ok ? "Done." : "Not everything worked."}</p>` +
       r.results.map(x => `<div>${x.ok ? "✓" : "✕"} ${esc(x.module)}${x.error ? ": " + esc(x.error) : ""}${x.answer ? ` <span class="mono hint">${esc(x.answer)}</span>` : ""}</div>`).join("") +
       (r.after || []).map(a => `<div class="hint">After: <span class="mono">${esc(a.request)} → ${esc(a.answer || a.error)}</span></div>`).join("") +
+      (r.proof ? `<p class="${r.proof.proven ? "ok" : "warn"}">${esc(r.proof.text)}</p>` : "") +
       `<p class="hint">Backup saved: ${esc(r.backup)}</p>`;
+    if (r.history && $("#regOut")) paintHistory(r.history, $("#regOut"));
   } catch (e) { $("#svcResult").innerHTML = `<div class="bad">${esc(e.message)}</div>`; }
   $("#svcGo").hidden = true; $("#svcCancel").textContent = "Close";
 };
