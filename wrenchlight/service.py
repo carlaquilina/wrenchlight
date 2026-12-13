@@ -72,7 +72,12 @@ CLEAR_WINDOW = "Nobody's hands or anything else are near the driver's window"
 TRIAL_APPROVED: frozenset[str] = frozenset({
     "window-driver-open", "window-driver-close", "window-passenger-open", "window-passenger-close",
     "ehc-deflate-left", "ehc-deflate-right", "ehc-inflate-left", "ehc-inflate-right", "ehc-hand-back",
-    "emf-assembly-on", "emf-assembly-off"})
+    "emf-assembly-on", "emf-assembly-off",
+    # Carl, 2026-12-13, decision card "Unlock the new controls in 0.8.0": "Unlock all of them".
+    "battery-register", "dme-fuel-pump", "dme-ebox-fan", "dme-map-thermostat", "dme-leak-pump",
+    "dme-leak-valve", "dme-mil-lamp", "dme-eml-lamp", "dme-valvetronic-learn", "dme-valvetronic-learn-stop",
+    "dme-disa-learn", "dme-disa-learn-stop", "dme-leak-test", "dme-leak-test-stop", "dme-adaptations-reset",
+    "kombi-gauge-test", "window-init-front"})
 
 # FRM (frm_70) STEUERN_FENSTERHEBER: "$30 InputOutputControlByLocalIdentifier $07 ShortTermAdjustment
 # $0A", arguments in order RICHTUNG_FH_FAT, ANSTEUER_ZEIT_FAT (x100 ms), RICHTUNG_FH_BFT,
