@@ -40,6 +40,34 @@ class SimulatedE70:
             0x78: SimEcu(0x78, "9195470", []),                                 # IHKA
         }
         self.obd_codes = [(0x01, 0x71), (0x03, 0x03)]  # P0171, P0303
+        self.odometer = 182_346
+        self.battery_regs = [121_050, 64_310, 0, 0, 0]  # km at the last five registrations (none recently)
+
+    def _pm1(self) -> bytes:
+        """PM_INFO_1 laid out in BMW's result order (see battery.py); synthetic values."""
+        w = lambda v: bytes([v >> 8 & 0xFF, v & 0xFF])  # noqa: E731
+        km = [self.odometer - d * 37 for d in range(6)]
+        body = bytes([1]) + w(400) + w(30000) + w(29600) + b"".join(w(h) for h in (210, 640, 1200, 3100, 900))
+        body += b"".join(w(m // 5) for m in (2000, 90000, 160000, 30000, 100))
+        body += b"".join(w(k // 10) for k in km) + b"".join(w(k // 10) for k in self.battery_regs) + w(1400)
+        return body + bytes(8) + b"".join(w(n) for n in (0, 2, 11, 0, 0, 0))
+
+    def _extra(self, target: int, payload: bytes) -> bytes | None:
+        p = bytes(payload)
+        if target == 0x12 and p == bytes([0x22, 0x40, 0x22]):
+            return bytes([0x62, 0x40, 0x22]) + self._pm1()
+        if target == 0x12 and p == bytes([0x22, 0x40, 0x23]):
+            return bytes([0x62, 0x40, 0x23, 80, 0xEC, 140, 14, 3]) + bytes(12) + bytes([70] * 6) + bytes([62] * 6) + bytes(6)
+        if target == 0x12 and p == bytes([0x31, 0x30, 0x00, 0x10, 0x00]):
+            self.battery_regs = [self.odometer] + self.battery_regs[:4]
+            return bytes([0x71, 0x30])
+        if target == 0x60 and p == bytes([0x21, 0x0B]):
+            return bytes([0x61, 0x0B, self.odometer >> 16, self.odometer >> 8 & 0xFF, self.odometer & 0xFF, 0x01])
+        if p[:1] in (b"\x21", b"\x22") and target in (0x12, 0x60):
+            return bytes([p[0] + 0x40]) + p[1:] + bytes([0x00, 0x00])
+        if p[:1] in (b"\x30", b"\x31", b"\x32"):
+            return bytes([p[0] + 0x40]) + p[1:2]
+        return None
 
     # -- BMW KWP2000 ------------------------------------------------------
     def handle_kwp(self, target: int, payload: bytes) -> bytes | None:
@@ -57,6 +85,9 @@ class SimulatedE70:
         if sid == 0x14:
             ecu.faults.clear()
             return bytes([0x54]) + payload[1:3]
+        extra = self._extra(target, payload)
+        if extra is not None:
+            return extra
         return bytes([0x7F, sid, 0x11])  # serviceNotSupported
 
     # -- OBD-II -------------------------------------------------------------

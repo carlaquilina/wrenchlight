@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, backup as backup_mod, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share, systems
+from . import __version__, backup as backup_mod, battery, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share, systems
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -251,6 +251,11 @@ class Handler(BaseHTTPRequestHandler):
                 r = systems.save_battery_test(b.get("test"))
                 STATE.add_log("info", "Battery drain test saved: %s (%d samples)" % (r["path"], r["samples"]))
                 return self._json(r)
+            if u.path == "/api/battery/history":
+                km = b.get("fitted_km")
+                r = battery.history(self._need_diag().link, int(km) if str(km or "").isdigit() else None)
+                STATE.add_log("info", "Battery history read: %s" % (r["saved"]))
+                return self._json(r)
             if u.path == "/api/readings/read":
                 diag = self._need_diag()
                 r = bmwjobs.run_read(diag.link, str(b.get("key", "")))
@@ -293,7 +298,7 @@ class RemoteHandler(Handler):
         changes_car = self.command == "POST" and (path.startswith("/api/service/") or path == "/api/clear"
                                                    or path.startswith("/api/readings/")
                                                    or path == "/api/backup")
-        changes_car = changes_car or path == "/api/battery/save"
+        changes_car = changes_car or path in ("/api/battery/save", "/api/battery/history")
         # Viewers can read saved reports but not delete them or change the notes on this device.
         changes_files = self.command == "POST" and path in ("/api/reports/delete", "/api/notes")
         return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car or changes_files

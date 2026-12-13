@@ -24,7 +24,7 @@ import os
 import time
 from dataclasses import dataclass, field
 
-from . import modules
+from . import battery, modules
 from .diag import DiagError, Diagnostics, _check
 
 BACKUP_DIR = os.path.expanduser("~/Wrenchlight/backups")
@@ -106,6 +106,12 @@ def _window(direction: int, tenths: int = 10, passenger: bool = False) -> bytes:
         return bytes([0x30, 0x0A, 0x07, 0x00, 0x00, direction, tenths, 0x00])
     return bytes([0x30, 0x0A, 0x07, direction, tenths, 0x00, 0x00, 0x00])
 
+
+def _pulse(addr: int, lid: int, seconds: int, part: str) -> tuple:
+    """$30 <LID> 07 FF switches an output on (ShortTermAdjustment); $30 <LID> 00 hands it back."""
+    return (Step(addr, bytes([0x30, lid, 0x07, 0xFF]), 3.0, "Switch on the " + part, wait=seconds),
+            Step(addr, bytes([0x30, lid, 0x00]), 3.0, "Hand the %s back" % part, always=True))
+
 FUNCTIONS: list[Function] = [
     # --- service -------------------------------------------------------
     Function("clear-all-faults", "service", "Clear all fault memories",
@@ -131,38 +137,26 @@ FUNCTIONS: list[Function] = [
              "Resets the items the instrument cluster keeps itself: brake fluid, vehicle check and the "
              "statutory inspections.",
              "low", 0x60, (IGNITION,)),
-    Function("battery-history", "service", "Battery registration history",
-             "Shows the mileage of the last five battery registrations the engine computer remembers, "
-             "so you can see whether a replacement was registered. Read-only.",
-             "low", modules.DME, (IGNITION,)),
+    # Battery registration (n62_tue2 STEUERN_BATTERIETAUSCH_REGISTRIEREN "0x3130001000"; routine
+    # $30 = ADAP_SELEKTIV_LOESCHEN with only the battery bit set; see battery.py for the evidence).
+    # The run reads the battery memory before and after, so a new entry at today's mileage proves it.
     Function("battery-register", "service", "Register a new battery",
-             "Tells the engine computer a new battery is fitted so it charges it correctly. Do this "
-             "every time the battery is replaced.",
-             "low", modules.DME, (IGNITION, "The new battery is the same type and size as the old one")),
+             "Tells the engine computer a new battery is fitted, so it stops treating it as the old, "
+             "worn one and charges it fully again. Do this every time the battery is replaced. "
+             "The battery memory is read before and after, so you see the new entry appear.",
+             "low", modules.DME, (IGNITION, "The engine is off", "The new battery is fitted and connected"),
+             (Step(modules.DME, bytes([0x31, 0x30, 0x00, 0x10, 0x00]), 5.0, "Register the battery change"),),
+             "trial", backup_reads=(bytes([0x22, 0x40, 0x22]), bytes([0x22, 0x40, 0x23])), system="battery"),
     # --- component tests ----------------------------------------------
     # --- adaptations ---------------------------------------------------
     Function("egs-adapt-reset", "adaptation", "Reset gearbox adaptations",
              "Clears the shift adaptations the ZF 6HP has learned. Useful after a fluid change. "
              "Shifts can feel firm for the first drives while it relearns.",
              "medium", 0x18, (IGNITION, PARKED)),
-    Function("valvetronic-learn", "adaptation", "Valvetronic stop learning",
-             "Relearns the end stops of the N62 Valvetronic motors, needed after replacing a motor, "
-             "sensor or eccentric shaft. The motors move during the test.",
-             "medium", modules.DME, (IGNITION, CHARGER)),
-    Function("throttle-adapt-reset", "adaptation", "Reset throttle adaptation",
-             "Clears the learned throttle values, for example after cleaning the throttle body.",
-             "medium", modules.DME, (IGNITION,)),
-    Function("fuel-trim-reset", "adaptation", "Reset fuel trim adaptations",
-             "Clears the learned fuel mixture corrections, for example after fixing a vacuum leak.",
-             "medium", modules.DME, (IGNITION,)),
     Function("ehc-ride-height", "adaptation", "Calibrate rear ride height",
              "Calibrates the rear air suspension height sensors. Needs the car on level ground and "
              "a tape measure.",
              "medium", 0x38, ("The car is on level ground, doors closed", IGNITION, CHARGER), system="air-suspension"),
-    Function("window-init", "adaptation", "Initialise windows",
-             "Teaches the windows their end positions again so one-touch and anti-trap work, after "
-             "a battery disconnect or a regulator change.",
-             "low", 0x00, (IGNITION, "All doors closed"), system="windows"),
     # --- component tests ----------------------------------------------
     # Carl (2026-12-11): start with simple commands like the driver's window to prove the write path.
     Function("window-driver-open", "component", "Driver's window: open for 1 second",
@@ -228,6 +222,86 @@ FUNCTIONS: list[Function] = [
              "low", EMF, (PARKED_NO_HANDBRAKE, "Wheels chocked", "The work on the brake is finished"),
              (Step(EMF, bytes([0x31, 0x21, 0x00]), 3.0, "Assembly mode off"),), "trial",
              system="parking-brake"),
+    # Engine computer (n62_tue2, 0x12). Every telegram below is written out in full in the job's
+    # own header in BMW's SGBD ("0x30C607FF STEUERN_EKP ..."); only jobs that take no argument
+    # are used, so no byte here is inferred. Each test switches the part on, waits, then always
+    # sends the job's own _AUS telegram to hand the part back to the engine computer.
+    *[Function("dme-%s" % key, "component", title, summary, "low", modules.DME, before,
+               _pulse(modules.DME, lid, secs, part), "trial", system="engine")
+      for key, lid, secs, title, part, summary, before in (
+          ("fuel-pump", 0xC6, 10, "Run the fuel pump for 10 s", "fuel pump",
+           "Runs the electric fuel pump with the engine off. Listen under the rear seat for its hum.",
+           (IGNITION,)),
+          ("ebox-fan", 0xD8, 10, "Run the E-box fan for 10 s", "E-box fan",
+           "Runs the small fan that cools the engine computer's box. Listen for it near the bulkhead.",
+           (IGNITION,)),
+          ("map-thermostat", 0xC3, 10, "Heat the map thermostat for 10 s", "map thermostat heater",
+           "Powers the electrically heated thermostat. A fault in it causes P0597-type codes and overheating or slow warm-up.",
+           (IGNITION,)),
+          ("leak-pump", 0xDA, 10, "Run the fuel tank leak pump for 10 s", "tank leak-check pump (DMTL)",
+           "Runs the DMTL pump that pressure-tests the fuel tank for leaks. It sits near the rear axle.",
+           (IGNITION,)),
+          ("leak-valve", 0xDB, 10, "Switch the leak-check valve for 10 s", "tank leak-check valve (DMTL)",
+           "Clicks the DMTL changeover valve. Listen at the pump near the rear axle.",
+           (IGNITION,)),
+          ("mil-lamp", 0xF1, 5, "Flash the check engine light for 5 s", "check engine light",
+           "Flashes the yellow engine warning light, to prove the bulb or LED and its signal work.",
+           (IGNITION,)),
+          ("eml-lamp", 0xF3, 5, "Light the engine power warning for 5 s", "engine power warning light",
+           "Lights the engine electronics (EML) warning, to prove the lamp and its signal work.",
+           (IGNITION,)),
+      )],
+    *[Function("dme-%s" % key, "adaptation", title, summary, risk, modules.DME, before,
+               steps, "trial", backup_reads=status, system="engine")
+      for key, title, summary, risk, before, steps, status in (
+          ("valvetronic-learn", "Learn the Valvetronic stops",
+           "Moves both Valvetronic motors to their end stops and stores them. Needed after a Valvetronic motor, "
+           "sensor or eccentric shaft is replaced. Takes about a minute; then press Finish.",
+           "medium", (IGNITION, "The engine is off", CHARGER),
+           (Step(modules.DME, bytes([0x31, 0x27, 0x06]), 5.0, "Start learning the Valvetronic stops"),),
+           (bytes([0x21, 0x1B]),)),
+          ("valvetronic-learn-stop", "Finish Valvetronic learning",
+           "Ends the Valvetronic stop learning and reads its result.", "low", (IGNITION,),
+           (Step(modules.DME, bytes([0x32, 0x27, 0x06]), 5.0, "End Valvetronic stop learning", always=True),),
+           (bytes([0x21, 0x1B]),)),
+          ("disa-learn", "Learn the intake flap (DISA) stops",
+           "Teaches the intake manifold flap its end stops, after a DISA actuator is replaced.",
+           "low", (IGNITION, "The engine is off"),
+           (Step(modules.DME, bytes([0x31, 0xE6, 0x00]), 5.0, "Start learning the DISA stops"),),
+           (bytes([0x21, 0x2A]),)),
+          ("disa-learn-stop", "Finish intake flap learning", "Ends the DISA stop learning and reads its result.",
+           "low", (IGNITION,), (Step(modules.DME, bytes([0x32, 0xE6, 0x00]), 5.0, "End DISA learning", always=True),),
+           (bytes([0x21, 0x2A]),)),
+          ("leak-test", "Fuel tank leak test",
+           "Starts the engine computer's own tank leak test (DMTL). It takes a few minutes; read the result with Finish.",
+           "low", (IGNITION, "The engine is off", "The fuel cap is closed"),
+           (Step(modules.DME, bytes([0x31, 0xDA, 0x00]), 5.0, "Start the tank leak test"),), (bytes([0x21, 0x19]),)),
+          ("leak-test-stop", "Finish the fuel tank leak test", "Ends the tank leak test and reads its result.",
+           "low", (IGNITION,), (Step(modules.DME, bytes([0x32, 0xDA, 0x00]), 5.0, "End the leak test", always=True),),
+           (bytes([0x21, 0x19]),)),
+          ("adaptations-reset", "Reset engine adaptations",
+           "Clears the engine computer's learned values (BMW: RAM_BACKUP, delete the stored adaptations), for "
+           "example after fixing a vacuum leak, injector or sensor. Idle and mixture relearn over the next drives.",
+           "medium", (IGNITION, "The engine is off"),
+           (Step(modules.DME, bytes([0x31, 0xE9, 0x00]), 5.0, "Delete the stored engine adaptations"),), ()),
+      )],
+    # Instrument cluster (komb70, 0x60) STEUERN_SELBSTTEST_EIN: "$31, $23" with BYTE0 1 = one run;
+    # STEUERN_SELBSTTEST_AUS "$31, $23, $00".
+    Function("kombi-gauge-test", "component", "Gauge and warning light test",
+             "Sweeps the needles and lights every warning lamp in the cluster once, to find a sticking gauge "
+             "or a dead lamp.", "low", 0x60, (IGNITION,),
+             (Step(0x60, bytes([0x31, 0x23, 0x01]), 3.0, "Start one cluster self-test", wait=12),
+              Step(0x60, bytes([0x31, 0x23, 0x00]), 3.0, "End the self-test", always=True)),
+             "trial", system="cluster"),
+    # FRM (frm_70) STEUERN_FENSTERHEBER_EINLERNEN: "$30 ... $07 ShortTermAdjustment $19", argument
+    # AUSWAHL_FENSTER 0x21 = driver and passenger side. Same $30 <LID> 07 <args> layout as the window
+    # job proven on Carl's car.
+    Function("window-init-front", "adaptation", "Initialise the front windows",
+             "Teaches both front windows their end positions again, so one-touch and anti-trap work after a battery "
+             "disconnect or a regulator change. The windows move on their own for up to 7 seconds.",
+             "low", FRM, (IGNITION, "All doors closed", "Nobody's hands or anything else are near the front windows"),
+             (Step(FRM, bytes([0x30, 0x19, 0x07, 0x21]), 3.0, "Initialise both front windows", wait=8),),
+             "trial", backup_reads=(WINDOW_STATUS,), system="windows"),
     # --- coding --------------------------------------------------------
     Function("coding-backup", "coding", "Back up module coding",
              "Reads and saves the coding of every module, so any later change can be put back. "
@@ -310,6 +384,7 @@ class Runner:
         if confirm != key:
             raise ServiceError("This needs your confirmation on screen.")
         found = self.checked[key]
+        before = battery.history(self.diag.link) if key == "battery-register" else None
         backup = self._backup(f, found)
         self._log("User confirmed %s; backup saved to %s" % (key, backup))
         results = []
@@ -335,6 +410,11 @@ class Runner:
                 time.sleep(step.wait)
         self.checked.pop(key, None)  # a second run needs a fresh check
         out = {"ok": all(r["ok"] for r in results), "results": results, "backup": backup}
+        if before is not None and out["ok"]:  # prove it: a new entry at today's mileage
+            time.sleep(1.5)
+            after = battery.history(self.diag.link)
+            out["proof"] = battery.registered_now(before, after)
+            out["history"] = after
         if f.status == "trial":  # keep the evidence: what was sent, what came back, status after
             time.sleep(1.2)
             out["after"] = self._reads(f, found)
