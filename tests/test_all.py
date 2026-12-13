@@ -177,13 +177,16 @@ class ServiceTests(unittest.TestCase):
         self.assertEqual(h["pm1"]["registrations"][0]["km"], 121050)
         self.assertEqual(h["pm2"]["registered_capacity_ah"], 80)
         self.assertTrue(any("NOT registered" in f["text"] for f in h["findings"]))
-        # Not approved by Carl yet: the trial can't send anything.
-        self.assertNotIn("battery-register", self.service.TRIAL_APPROVED)
-        self.runner.check("battery-register")
-        with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
-            self.runner.run("battery-register", "battery-register")
+        # Without Carl's OK the trial can't send anything (he approved it 2026-12-13).
+        self.assertIn("battery-register", self.service.TRIAL_APPROVED)
         old = self.service.TRIAL_APPROVED
-        self.service.TRIAL_APPROVED = old | {"battery-register"}
+        self.service.TRIAL_APPROVED = old - {"battery-register"}
+        try:
+            self.runner.check("battery-register")
+            with self.assertRaisesRegex(self.service.ServiceError, "isn't available"):
+                self.runner.run("battery-register", "battery-register")
+        finally:
+            self.service.TRIAL_APPROVED = old
         try:
             self.runner.check("battery-register")
             r = self.runner.run("battery-register", "battery-register")
