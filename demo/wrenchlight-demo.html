@@ -259,6 +259,16 @@ html.native .tile { background: color-mix(in srgb, var(--panel) 82%, transparent
 .dres table td { font-variant-numeric: tabular-nums; }
 .dres .verdict { margin: 10px 0 0; padding-left: 18px; } .dres .verdict li { margin: 4px 0; }
 @media (max-width: 760px) { .bathero { grid-template-columns: 1fr; } }
+.tyres { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+.tyre { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+.tyre .th { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.tyre .tp b { font: 700 34px var(--mono); font-variant-numeric: tabular-nums; color: var(--accent); } .tyre .tp small { font-size: 13px; color: var(--muted); margin-left: 4px; }
+.tyre.low .tp b { color: var(--bad); } .tyre.stale .tp b { color: var(--muted); }
+.tyre .tx { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); } .tyre .tx b { font: 600 13px var(--mono); color: var(--ink); }
+.syserr { color: var(--warn, var(--muted)); font-size: 13px; margin: 0 0 12px; }
+.checktab { border-collapse: collapse; width: 100%; font-size: 13px; margin-top: 10px; } .checktab td, .checktab th { padding: 5px 10px 5px 0; text-align: left; vertical-align: top; border-top: 1px solid var(--line); }
+.checktab th { color: var(--muted); font-weight: 600; border-top: 0; } .checktab .ok { color: var(--ok); } .checktab .bad { color: var(--bad); }
+.checktab .mono { word-break: break-all; }
 .regtab { border-collapse: collapse; margin: 8px 0; font-size: 13px; width: auto; } .regtab td, .regtab th { padding: 4px 14px 4px 0; text-align: left; }
 .regtab th { color: var(--muted); font-weight: 600; }
 .facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin-top: 8px; }
@@ -332,6 +342,15 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
         <button class="btn" id="btnSim">Try with a simulated car</button>
       </div>
       <div id="guideSteps"></div>
+    </div>
+    <div class="card" id="checkCard">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <div><h2 style="margin:0">Car check</h2>
+          <p class="hint" style="margin:4px 0 0">If a screen shows nothing, run this. It asks the engine computer, cluster, air suspension, parking brake and tyre pressure module one read-only question each, shows which answered and how fast, and saves a report. Every connection is also logged to a file you can send me later.</p></div>
+        <button class="btn primary" id="btnCheck">Run car check</button>
+      </div>
+      <div id="checkOut"></div>
+      <p class="hint" id="logFileLine" style="margin:8px 0 0"></p>
     </div>
     <details class="card adv"><summary>Advanced: manual settings and adapter probe</summary>
     <div class="card">
@@ -430,13 +449,14 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
     <div class="card">
       <div class="row" style="justify-content:space-between;align-items:center">
         <div><h2 style="margin:0">Live engine data</h2>
-          <p class="hint" style="margin:4px 0 0">Standard OBD-II values from the engine computer, refreshed about once a second. Only values your car reports are shown.</p></div>
+          <p class="hint" style="margin:4px 0 0">Values from the engine computer, refreshed about once a second. <span id="liveSrc"></span></p></div>
         <div class="row">
           <label class="hint" style="display:flex;align-items:center;gap:6px"><input type="checkbox" id="liveAll"> More values</label>
           <button class="btn primary" id="btnLive">Start</button>
         </div>
       </div>
     </div>
+    <p class="syserr" id="liveErr" hidden></p>
     <div class="gauges" id="gauges"></div>
     <div class="card" style="margin-top:14px">
       <div class="row" style="justify-content:space-between;align-items:center">
@@ -459,6 +479,7 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
     <div id="svcPanel" hidden>
       <div class="panelbar"><button class="back" id="svcBack">‹ All systems</button><h2 id="svcPanelTitle"></h2>
         <span class="livepill" id="sysLivePill" hidden><i class="dot"></i><span>Live</span></span></div>
+      <p class="syserr" id="sysErr" hidden></p>
 
       <div data-panel="air-suspension" hidden>
         <div class="explain">Your X5's air suspension is rear only and its module (EHC) has <b>no pressure sensors</b>. It measures the ride height at each rear wheel, so height is what you watch here: a bag going down or up shows as the height moving.</div>
@@ -541,6 +562,17 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
         </div>
         <div class="explain"><b>Why a car goes flat after 10 to 20 minutes of radio</b><br>A healthy, charged 90 Ah battery runs a head unit for hours. If it dies in minutes, the battery was already low or has lost capacity. On an E70 the usual causes are: a new battery that was never registered or is coded as the wrong type, so it's never charged fully; a battery that has aged; or a head unit wired to permanent power that keeps the car's network awake overnight. The drain test and the battery memory tell these apart.</div>
       </div>
+      <div data-panel="tyres" hidden>
+        <div class="explain">From the tyre pressure module (RDC), which listens to a sensor inside each wheel. Pressures are shown the way a tyre gauge reads them (above the air around you). The sensors only transmit every so often when the car is parked, so a value can be minutes old; drive off and they update. Decoded from BMW's notes for the module and not yet checked on your car: compare one tyre with a gauge once.</div>
+        <div class="tyres" id="tyreGrid"></div>
+        <div class="minis">
+          <div class="mini" data-m="rdc_all_wheels_known"><span>All four sensors learned</span><b>–</b></div>
+          <div class="mini" data-m="rdc_all_sensors_heard"><span>All sensors heard</span><b>–</b></div>
+          <div class="mini" data-m="rdc_warning"><span>Pressure warning on</span><b>–</b></div>
+          <div class="mini" data-m="rdc_reset_requested"><span>Reset requested</span><b>–</b></div>
+          <div class="mini" data-m="rdc_interference"><span>Radio interference</span><b>–</b></div>
+        </div>
+      </div>
       <div data-panel="windows" hidden>
         <div class="explain">Moves a front window for one second at a time, with anti-trap on. Driver's side is proven on your car; the passenger's side uses the same BMW command.</div>
         <div class="ctrlgrid">
@@ -620,7 +652,7 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
 
   <section id="log">
     <div class="row" style="margin-bottom:10px"><button class="btn" id="btnCopyLog">Copy log</button>
-      <span class="hint">Every byte sent to and received from the car.</span></div>
+      <span class="hint">Every byte sent to and received from the car. Also saved to <span class="mono" id="logPath">~/Wrenchlight/logs</span>.</span></div>
     <div id="log"></div>
   </section>
 </main>
@@ -789,6 +821,13 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
     if (p === "/api/misfires") { await wait(400); addLog("tx", "OBD 06 A2-A9 (misfire monitor)");
       const m = {1: [0, 0], 2: [0, 0], 3: [0, 1], 4: [0, 0], 5: [7, 4], 6: [0, 0], 7: [0, 0], 8: [1, 0]};
       return ok({cylinders: Object.entries(m).map(([c, [recent, average]]) => ({cylinder: +c, recent, average}))}); }
+    if (p === "/api/checkup") { if (!connected) return err(409, "Connect to the car first"); await wait(1500);
+      const rows = [["Engine computer: identify", "12"], ["Engine computer: live values (BMW)", "12"], ["Engine computer: oil sensor", "12"], ["Engine computer: battery sensor", "12"],
+        ["Engine computer: battery memory 1 (registrations)", "12"], ["Engine computer: battery memory 2 (capacity)", "12"], ["Instrument cluster: odometer", "60"],
+        ["Air suspension: ride heights", "38"], ["Air suspension: identify", "38"], ["Parking brake: force", "2A"], ["Tyre pressure module: identify", "20"],
+        ["Tyre pressure: wheel 1", "20"], ["Tyre pressure: status", "20"], ["Standard OBD through the adapter (PIDs 01-20)", "OBD"]].map(([what, m], i) =>
+        ({what, module: m, result: m === "OBD" ? "no answer" : "ok", ms: 40 + i * 7, answer: m === "OBD" ? "" : "62 40 00 01 6A 82 8F 7D 70 15 19 00 46 04 B5"}));
+      return ok({rows, ok: 13, total: 14, live_source: "dme", reconnects: 0, decoded: {engine: {rpm: 0, coolant: 38.25, volts: 12.43}}, saved: "~/Wrenchlight/checks/car-check-demo.json"}); }
     if (p === "/api/system-live") { await wait(90); return ok(sysLive(u.searchParams.get("system"))); }
     if (p === "/api/battery/history") { await wait(700); addLog("tx", "(demo) 21 0B, 22 40 22, 22 40 23, 22 40 1A");
       const fit = +b.fitted_km || null, now = 182340, last = 121050;
@@ -853,6 +892,14 @@ html.native .meter, html.native .mini, html.native .ctrl, html.native .explain {
     if (sys === "battery") {
       const mins = (Date.now() - demoCar.t0) / 60000, v = Math.round((12.32 - mins * 0.012 + (Math.random() - .5) * 0.01) * 1000) / 1000;
       return {system: sys, values: {volts: val(v, "V"), rpm: val(0, "rpm")}, raw: {volts: "41 42 " + hex(Math.round(v * 1000)), ibs: "62 40 2B 4F 0C 1E FF 3A", alternator: "62 40 2C 00 00 8C 00"}, errors: {}};
+    }
+    if (sys === "tyres") {
+      const v = {}, raw = {}, pos = ["fl", "fr", "rl", "rr"], abs = [3.45, 3.43, 3.10, 3.70];
+      pos.forEach((p, i) => { v[p + "_pressure"] = val(Math.round((abs[i] - 1) * 100) / 100, "bar"); v[p + "_target"] = val(2.4, "bar");
+        v[p + "_temp"] = val(14 + i, "°C"); v[p + "_battery_months"] = val(64 - i * 3, "months"); v[p + "_rx_pct"] = val(96, "%"); v[p + "_warning"] = val("no", "");
+        raw["wheel-" + (i + 1)] = "61 3" + i + " 1A 2B 3C 0" + i + " 0" + i + " " + Math.round(abs[i] / 0.025).toString(16).toUpperCase(); });
+      Object.assign(v, {rdc_all_wheels_known: val("yes", ""), rdc_all_sensors_heard: val("yes", ""), rdc_warning: val("no", ""), rdc_reset_requested: val("no", ""), rdc_interference: val("no", "")});
+      return {system: sys, values: v, raw, errors: {}};
     }
     if (sys === "windows") return {system: sys, values: {}, raw: {"window-status": "70 0A 01 00 37 00 04 08 01 08 09 23 FB 11 F9 00 00 00 00 04 3B 04 3B"}, errors: {}};
     return {system: sys, values: {}, raw: {}, errors: {}};
@@ -993,6 +1040,11 @@ $("#clearGo").onclick = async () => {
 function stopLive() { clearTimeout(liveTimer); liveTimer = null; $("#btnLive").textContent = "Start"; }
 async function liveTick() {
   try { const r = await api("/api/live" + ($("#liveAll").checked ? "?all=1" : ""));
+    $("#liveSrc").textContent = r.source === "dme" ? "Read in BMW's own format, because your adapter doesn't pass standard OBD on." : r.source === "obd" ? "Standard OBD values." : "";
+    const errs = Object.entries(r.errors || {}), none = !r.values.some(v => v.value != null);
+    $("#liveErr").hidden = !(none || errs.length);
+    $("#liveErr").textContent = none ? "The engine computer didn't answer" + (errs.length ? ": " + errs.map(([k, e]) => e).join("; ") : ".") + " Is the ignition on? If it stays like this, run the car check on the Connect tab."
+      : errs.length ? "Some values missing: " + errs.map(([k, e]) => `${k} ${e}`).join("; ") : "";
     $("#gauges").innerHTML = r.values.map(v => { const pct = v.value == null ? 0 : Math.max(0, Math.min(100, (v.value - v.lo) / (v.hi - v.lo) * 100));
       return `<div class="g"><div class="n">${esc(v.name)}</div><div class="v">${v.value == null ? "–" : v.value}<small>${esc(v.unit)}</small></div>
         <div class="bar"><i style="width:${pct}%"></i></div></div>`; }).join("");
@@ -1086,6 +1138,7 @@ const ICON = {
   "air-suspension": '<path d="M5 20h14M7 20v-3c0-2 2-2 2-4s-2-2-2-4 2-2 2-4M17 20v-3c0-2-2-2-2-4s2-2 2-4-2-2-2-4M4 4h16"/>',
   "parking-brake": '<circle cx="12" cy="12" r="8"/><path d="M10 16V8h2.5a2.5 2.5 0 0 1 0 5H10"/><path d="M3 7a10 10 0 0 0 0 10M21 7a10 10 0 0 1 0 10"/>',
   "windows": '<path d="M4 19V9l6-5h10v15z"/><path d="M4 12h16"/>',
+  "tyres": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 4v5M12 15v5M4 12h5M15 12h5"/>',
   "battery": '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M7 7V5h3v2M14 7V5h3v2M7 13h3M15.5 11.5v3M14 13h3"/>',
   "backup": '<path d="M4 7h16v13H4zM4 7l2-3h12l2 3M12 10v6M9 13l3 3 3-3"/>',
   "engine": '<path d="M4 10h2V8h4V6h4v2h3l2 2h1v6h-1l-2 2H9l-3-3H4z"/><path d="M12 6V4M10 4h4"/>',
@@ -1097,6 +1150,7 @@ const SYSTEMS = [
   {key: "air-suspension", title: "Air suspension", blurb: "Rear ride heights live, with min and max. Let each bag down or pump it up.", live: true},
   {key: "parking-brake", title: "Parking brake", blurb: "Live cable force, motor current and switch. Release fully for work.", live: true},
   {key: "battery", title: "Battery and charging", blurb: "Live voltage, charging check, and a drain test to find what flattens the battery.", live: true},
+  {key: "tyres", title: "Tyres", blurb: "Pressure and temperature of each tyre from the wheel sensors, with sensor battery life.", live: true},
   {key: "windows", title: "Windows", blurb: "Move the front windows a second at a time, or teach them their end positions.", live: true},
   {key: "engine", title: "Engine tests and learning", blurb: "Run the fuel pump, fans and lamps; learn Valvetronic and intake flap stops; tank leak test."},
   {key: "cluster", title: "Instrument cluster", blurb: "Gauge test, odometer, check-control messages and their history."},
@@ -1147,8 +1201,8 @@ function openSystem(key) {
   sysOpen = key; try { sessionStorage.setItem("sys", key); } catch (e) {}
   $("#svcHub").hidden = true; $("#svcPanel").hidden = false; $("#svcPanelTitle").textContent = s.title;
   document.querySelectorAll("[data-panel]").forEach(p => p.hidden = p.dataset.panel !== key);
-  $("#sysFoot").hidden = !s.live || key === "windows"; $("#sysRaw").hidden = true;
-  $("#sysNote").textContent = key === "battery" ? "Voltage and engine speed are standard OBD values from the engine computer. The battery sensor's own answers are saved raw with each drain test."
+  $("#sysFoot").hidden = !s.live || key === "windows"; $("#sysRaw").hidden = true; $("#sysErr").hidden = true;
+  $("#sysNote").textContent = key === "battery" ? "Voltage comes from standard OBD when your adapter passes it on, otherwise from the battery sensor or the engine computer's own values. Their raw answers are saved with each drain test."
     : "Numbers are decoded from BMW's notes for your module. If one looks wrong, the raw bytes show what the car sent."; $("#sysRawBtn").textContent = "Show raw bytes";
   const shown = new Set([...document.querySelectorAll(`[data-panel="${key}"] [data-run]`)].map(b => b.dataset.run));
   const later = svcList.filter(f => f.system === key && !(f.runnable ?? f.status === "ready") && !shown.has(f.key));
@@ -1178,9 +1232,14 @@ async function sysTick() {
     sysLast = r; paintSys(r);
     const n = Object.keys(r.values).length;
     pill.className = "livepill " + (n ? "on" : "err"); pill.querySelector("span").textContent = n ? "Live" : "No answer";
+    const errs = Object.entries(r.errors || {}).filter(([k]) => !(r.raw || {})[k]);
+    $("#sysErr").hidden = !errs.length && n > 0;
+    $("#sysErr").textContent = !n && !errs.length ? "The module answered, but not in the layout expected. Tap Show raw bytes below and send me a screenshot."
+      : errs.length ? (n ? "Not answering: " : "No answer from the module: ") + errs.map(([k, e]) => `${k} (${e})`).join(", ") + (n ? "" : ". Is the ignition on? If it stays like this, run the car check on the Connect tab.") : "";
   } catch (e) {
     if (key !== sysOpen || sysPaused) return;
     pill.hidden = false; pill.className = "livepill err"; pill.querySelector("span").textContent = /connect/i.test(e.message) ? "Not connected" : "No answer";
+    $("#sysErr").hidden = false; $("#sysErr").textContent = e.message;
     sysTimer = setTimeout(sysTick, 3000); return;
   }
   if (sysOpen === key && !sysPaused && document.querySelector('nav button[data-tab="service"]').classList.contains("active"))
@@ -1215,7 +1274,9 @@ function paintSys(r) {
       return `<div class="swrow"><b>Contact S${i}</b><span class="mono">${fmt(mv)} mV</span><span class="${cls}">${esc(st ?? "–")}</span></div>`; }).join("");
     $("#swSupply").textContent = ["kl30e", "kl30p", "kl15"].map((k, i) => `${["Battery feed 1", "Battery feed 2", "Ignition"][i]} ${vals[k] == null ? "–" : fmt(vals[k] / 1000, 1)} V`).join(" · ");
   }
-  if (sys === "battery") paintBattery(vals, r.raw);
+  if (sys === "battery") { paintBattery(vals, r.raw);
+    $("#batSrc").textContent = r.values.volts && !(r.raw || {}).volts ? (vals.battery_volts != null ? "(battery sensor)" : "(engine computer)") : "(engine computer, standard OBD)"; }
+  if (sys === "tyres") paintTyres(vals, r);
   if (sys === "windows") $("#winRaw").textContent = r.raw["window-status"] || Object.values(r.errors)[0] || "–";
   $("#sysRaw").textContent = Object.entries(r.raw).map(([k, b]) => `${k}: ${b}`).join("\n") +
     (Object.keys(r.errors).length ? "\n" + Object.entries(r.errors).map(([k, e]) => `${k}: ${e}`).join("\n") : "");
@@ -1353,6 +1414,18 @@ function liveLine(sys, vals) {
   if (sys === "air-suspension") return `Live: left ${fmt(vals.left)} mm · right ${fmt(vals.right)} mm`;
   if (sys === "parking-brake") return `Live: force ${fmt(vals.force)} N · motor ${fmt(vals.motor_current, 1)} A · switch ${vals.button ?? "–"}`;
   return "";
+}
+const TYRES = [["fl", "Front left"], ["fr", "Front right"], ["rl", "Rear left"], ["rr", "Rear right"]];
+function paintTyres(vals, r) {
+  const any = TYRES.some(([p]) => vals[p + "_pressure"] != null || vals[p + "_id"] != null);
+  $("#tyreGrid").innerHTML = TYRES.map(([p, name]) => {
+    const pr = vals[p + "_pressure"], tgt = vals[p + "_target"], low = pr != null && tgt != null && pr < tgt - 0.2;
+    const x = (k, lab, unit, d = 0) => vals[p + k] != null ? `<span>${lab} <b>${typeof vals[p + k] === "number" ? fmt(vals[p + k], d) : esc(vals[p + k])}</b>${unit}</span>` : "";
+    return `<div class="tyre ${pr == null ? "stale" : low ? "low" : ""}"><div class="th"><span>${name}</span><span>${vals[p + "_temp"] != null ? fmt(vals[p + "_temp"]) + " °C" : ""}</span></div>
+      <div class="tp"><b>${pr == null ? "–" : fmt(pr, 2)}</b><small>bar</small></div>
+      <div class="tx">${x("_target", "Should be", " bar", 2)}${x("_battery_months", "Sensor battery", " months")}${x("_rx_pct", "Heard", "%")}${x("_warning", "Warning", "")}</div></div>`; }).join("");
+  if (!any && Object.keys(r.raw || {}).length === 0 && Object.keys(r.errors || {}).length)
+    $("#tyreGrid").innerHTML = `<div class="explain" style="grid-column:1/-1">The tyre pressure module didn't answer. Not every X5 was built with tyre pressure monitoring (option 2VB); if your cluster has no tyre pressure menu, your car doesn't have it.</div>`;
 }
 function paintMeter(m, sys, name, val) {
   const st = (sysStats[sys] || {})[name], b = m.querySelector(".mv b");
@@ -1557,7 +1630,7 @@ const CAR = [
   {bus: "k", name: "Body", desc: "Lights, locks, cluster, comfort (K-CAN)",
    mods: [["01","ACSM","Airbags"],["02","SZL","Steering column"],["40","CAS","Keys / start"],["60","KOMBI","Instrument cluster"],
           ["72","FRM","Lights"],["78","IHKA","Climate"],["5D","KBM","Body module"],["56","FZD","Roof functions"],
-          ["6D","SM","Seats"],["64","PDC","Parking sensors"],["71","AHM","Trailer"]]},
+          ["6D","SM","Seats"],["64","PDC","Parking sensors"],["71","AHM","Trailer"],["20","RDC","Tyre pressure"]]},
   {bus: "most", name: "Infotainment", desc: "Screen, navigation, audio (MOST)",
    mods: [["63","CCC/CIC","Head unit"],["A0","CIC","Navigation computer"],["73","CID","Central display"]]},
 ];
@@ -1748,6 +1821,27 @@ function reportText(r) {
   L.push("Module identification:"); mods.forEach(m => L.push(`  ${m.short.padEnd(8)} 0x${m.address}  ${m.ident_text || ""}`));
   return L.join("\n") + "\n";
 }
+// --- car check --------------------------------------------------------------
+async function showLogFile() {
+  try { const st = await api("/api/status"); if (st.log_file) { $("#logPath").textContent = st.log_file;
+    $("#logFileLine").innerHTML = `This session's log: <span class="mono">${esc(st.log_file)}</span>`; } } catch (e) {}
+}
+$("#btnCheck").onclick = async () => {
+  const b = $("#btnCheck"), out = $("#checkOut"); b.disabled = true;
+  out.innerHTML = `<div class="empty">Asking each module… about 20 seconds.</div>`;
+  const prog = setInterval(async () => { try { const p = await api("/api/scan-progress"); if (p.total) out.innerHTML = `<div class="empty">Asking ${p.done} of ${p.total}…</div>`; } catch (e) {} }, 600);
+  try {
+    const r = await api("/api/checkup", {});
+    const e = r.decoded && r.decoded.engine;
+    out.innerHTML = `<p style="margin:12px 0 0"><b>${r.ok} of ${r.total}</b> answered. Live data uses ${r.live_source === "dme" ? "the engine computer's own BMW values (standard OBD doesn't get through this adapter)" : "standard OBD"}.${r.reconnects ? ` The adapter dropped the connection ${r.reconnects} time${r.reconnects === 1 ? "" : "s"} and was reconnected.` : ""}</p>
+      ${e ? `<p class="hint" style="margin:4px 0 0">Engine now: ${fmt(e.rpm)} rpm, coolant ${fmt(e.coolant)} °C, battery ${fmt(e.volts, 1)} V.</p>` : ""}
+      <table class="checktab"><tr><th>What</th><th>Result</th><th>Time</th><th>Answer</th></tr>${r.rows.map(x => `<tr><td>${esc(x.what)}</td><td class="${x.result === "ok" ? "ok" : "bad"}">${esc(x.result)}</td><td class="mono">${x.ms} ms</td><td class="mono hint">${esc((x.answer || "").slice(0, 60))}${(x.answer || "").length > 60 ? "…" : ""}</td></tr>`).join("")}</table>
+      <p class="hint">Saved: <span class="mono">${esc(r.saved)}</span>. Send me this file and the session log when you're back online.</p>`;
+  } catch (err) { out.innerHTML = `<div class="bad">${esc(err.message)}</div>`; }
+  clearInterval(prog); b.disabled = false; showLogFile();
+};
+setInterval(showLogFile, 15000); showLogFile();
+
 // Export: the Mac app and the Android app hand these to the system (print panel / share sheet);
 // a plain browser (iPad viewer) uses its own print and download.
 function exportPdf() {

@@ -9,7 +9,7 @@ from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import __version__, backup as backup_mod, battery, bmwjobs, dtc, guide, probe as probe_mod, reports, service, share, systems
+from . import __version__, backup as backup_mod, battery, bmwjobs, checkup, dtc, guide, probe as probe_mod, reports, service, share, systems
 from .licence import Licence, LicenceError
 from .diag import DiagError, Diagnostics
 from .links import BmwFastTcpLink, ElmTcpLink, GuardError, LinkError, SimLink
@@ -34,6 +34,18 @@ class Unlicensed(Exception):
     pass
 
 
+LOG_DIR = os.path.expanduser("~/Wrenchlight/logs")
+
+
+def _prune_logs(keep: int = 40) -> None:
+    try:
+        names = sorted(n for n in os.listdir(LOG_DIR) if n.startswith("session-"))
+        for n in names[:-keep]:
+            os.remove(os.path.join(LOG_DIR, n))
+    except OSError:
+        pass
+
+
 class State:
     def __init__(self) -> None:
         self.link = None
@@ -43,11 +55,27 @@ class State:
         self.lock = threading.Lock()
         self.scan_progress = (0, 0)
         self.runner = None
+        self.log_file = None
+        self.log_path = None
 
     def add_log(self, direction: str, text: str) -> None:
+        now = time.time()
         with self.lock:
             self.seq += 1
             self.log.append({"n": self.seq, "t": time.strftime("%H:%M:%S"), "d": direction, "text": text})
+            # Every session is also written to a file, so a car test leaves a record to send back
+            # later (the THOR's WiFi has no internet). Milliseconds show how long each answer took.
+            try:
+                if self.log_file is None:
+                    os.makedirs(LOG_DIR, exist_ok=True)
+                    self.log_path = os.path.join(LOG_DIR, "session-%s.txt" % time.strftime("%Y%m%d-%H%M%S"))
+                    self.log_file = open(self.log_path, "a", encoding="utf-8", buffering=1)
+                    self.log_file.write("Wrenchlight %s session log\n" % __version__)
+                    _prune_logs()
+                self.log_file.write("%s.%03d  %-5s %s\n" % (time.strftime("%H:%M:%S", time.localtime(now)),
+                                                           int(now * 1000) % 1000, direction, text))
+            except OSError:
+                pass
 
     def connect(self, mode: str, host: str, port: int) -> dict:
         self.disconnect()
@@ -69,10 +97,18 @@ class State:
             self.link.close()
             self.add_log("info", "Disconnected")
         self.link, self.diag, self.runner = None, None, None
+        with self.lock:
+            if self.log_file is not None:
+                try:
+                    self.log_file.close()
+                except OSError:
+                    pass
+                self.log_file = None  # the next connection starts a new file
 
     def status(self) -> dict:
         return {"connected": self.link is not None, "mode": self.link.name if self.link else None,
-                "version": __version__}
+                "version": __version__, "reconnects": getattr(self.link, "reconnects", 0) if self.link else 0,
+                "log_file": self.log_path}
 
 
 STATE = State()
@@ -161,6 +197,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/log":
                 after = int(q.get("after", ["0"])[0])
                 return self._json([e for e in list(STATE.log) if e["n"] > after])
+            if u.path == "/api/log/file":
+                return self._json({"path": STATE.log_path, "dir": LOG_DIR})
             if u.path == "/api/faults":
                 addr = int(q["addr"][0], 16)
                 return self._json({"faults": self._need_diag().read_faults(addr)})
@@ -168,8 +206,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"faults": self._need_diag().obd_faults()})
             if u.path == "/api/live":
                 keys = q.get("keys", [""])[0]
-                return self._json({"values": self._need_diag().live(keys.split(",") if keys else None,
-                                                                   q.get("all", ["0"])[0] == "1")})
+                return self._json(self._need_diag().live(keys.split(",") if keys else None,
+                                                         q.get("all", ["0"])[0] == "1"))
             if u.path == "/api/system-live":
                 return self._json(systems.live(self._need_diag().link, q.get("system", [""])[0],
                                                 q.get("full", ["1"])[0] != "0"))
@@ -249,6 +287,13 @@ class Handler(BaseHTTPRequestHandler):
                 STATE.add_log("info", "Whole-car backup saved: %s (%d modules, %d coding blocks)"
                               % (r["path"], r["modules"], r["coding_blocks"]))
                 return self._json(r)
+            if u.path == "/api/checkup":
+                STATE.scan_progress = (0, 0)
+                r = checkup.run(self._need_diag(), STATE.link.name,
+                                lambda d, t: setattr(STATE, "scan_progress", (d, t)))
+                STATE.add_log("info", "Car check: %d of %d answered, saved %s" % (r["ok"], r["total"], r["saved"]))
+                r["log_file"] = STATE.log_path
+                return self._json(r)
             if u.path == "/api/battery/save":
                 r = systems.save_battery_test(b.get("test"))
                 STATE.add_log("info", "Battery drain test saved: %s (%d samples)" % (r["path"], r["samples"]))
@@ -306,7 +351,7 @@ class RemoteHandler(Handler):
                                                    or path.startswith("/api/readings/")
                                                    or path.startswith("/api/module-reads/")
                                                    or path == "/api/backup")
-        changes_car = changes_car or path in ("/api/battery/save", "/api/battery/history")
+        changes_car = changes_car or path in ("/api/battery/save", "/api/battery/history", "/api/checkup")
         # Viewers can read saved reports but not delete them or change the notes on this device.
         changes_files = self.command == "POST" and path in ("/api/reports/delete", "/api/notes")
         return path.startswith("/api/share") or path.startswith("/api/licence/") or changes_car or changes_files

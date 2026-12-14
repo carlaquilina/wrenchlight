@@ -15,6 +15,7 @@ public final class Modules {
         add(0x18, "EGS", "Automatic transmission (ZF 6HP)");
         add(0x19, "VTG", "Transfer case (xDrive)");
         add(0x1C, "LDM", "Longitudinal dynamics management");
+        add(0x20, "RDC", "Tyre pressure monitoring");
         add(0x29, "DSC", "Dynamic stability control / ABS");
         add(0x2A, "EMF", "Electric parking brake");
         add(0x2E, "EDC", "Electronic damper control");
