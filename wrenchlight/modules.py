@@ -26,6 +26,7 @@ E70_MODULES: list[Module] = [
     Module(0x18, "EGS", "Automatic transmission (ZF 6HP)"),
     Module(0x19, "VTG", "Transfer case (xDrive)"),
     Module(0x1C, "LDM", "Longitudinal dynamics management"),
+    Module(0x20, "RDC", "Tyre pressure monitoring"),
     Module(0x29, "DSC", "Dynamic stability control / ABS"),
     Module(0x2A, "EMF", "Electric parking brake"),
     Module(0x2E, "EDC", "Electronic damper control"),

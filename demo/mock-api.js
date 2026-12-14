@@ -121,6 +121,13 @@
     if (p === "/api/misfires") { await wait(400); addLog("tx", "OBD 06 A2-A9 (misfire monitor)");
       const m = {1: [0, 0], 2: [0, 0], 3: [0, 1], 4: [0, 0], 5: [7, 4], 6: [0, 0], 7: [0, 0], 8: [1, 0]};
       return ok({cylinders: Object.entries(m).map(([c, [recent, average]]) => ({cylinder: +c, recent, average}))}); }
+    if (p === "/api/checkup") { if (!connected) return err(409, "Connect to the car first"); await wait(1500);
+      const rows = [["Engine computer: identify", "12"], ["Engine computer: live values (BMW)", "12"], ["Engine computer: oil sensor", "12"], ["Engine computer: battery sensor", "12"],
+        ["Engine computer: battery memory 1 (registrations)", "12"], ["Engine computer: battery memory 2 (capacity)", "12"], ["Instrument cluster: odometer", "60"],
+        ["Air suspension: ride heights", "38"], ["Air suspension: identify", "38"], ["Parking brake: force", "2A"], ["Tyre pressure module: identify", "20"],
+        ["Tyre pressure: wheel 1", "20"], ["Tyre pressure: status", "20"], ["Standard OBD through the adapter (PIDs 01-20)", "OBD"]].map(([what, m], i) =>
+        ({what, module: m, result: m === "OBD" ? "no answer" : "ok", ms: 40 + i * 7, answer: m === "OBD" ? "" : "62 40 00 01 6A 82 8F 7D 70 15 19 00 46 04 B5"}));
+      return ok({rows, ok: 13, total: 14, live_source: "dme", reconnects: 0, decoded: {engine: {rpm: 0, coolant: 38.25, volts: 12.43}}, saved: "~/Wrenchlight/checks/car-check-demo.json"}); }
     if (p === "/api/system-live") { await wait(90); return ok(sysLive(u.searchParams.get("system"))); }
     if (p === "/api/battery/history") { await wait(700); addLog("tx", "(demo) 21 0B, 22 40 22, 22 40 23, 22 40 1A");
       const fit = +b.fitted_km || null, now = 182340, last = 121050;
@@ -185,6 +192,14 @@
     if (sys === "battery") {
       const mins = (Date.now() - demoCar.t0) / 60000, v = Math.round((12.32 - mins * 0.012 + (Math.random() - .5) * 0.01) * 1000) / 1000;
       return {system: sys, values: {volts: val(v, "V"), rpm: val(0, "rpm")}, raw: {volts: "41 42 " + hex(Math.round(v * 1000)), ibs: "62 40 2B 4F 0C 1E FF 3A", alternator: "62 40 2C 00 00 8C 00"}, errors: {}};
+    }
+    if (sys === "tyres") {
+      const v = {}, raw = {}, pos = ["fl", "fr", "rl", "rr"], abs = [3.45, 3.43, 3.10, 3.70];
+      pos.forEach((p, i) => { v[p + "_pressure"] = val(Math.round((abs[i] - 1) * 100) / 100, "bar"); v[p + "_target"] = val(2.4, "bar");
+        v[p + "_temp"] = val(14 + i, "°C"); v[p + "_battery_months"] = val(64 - i * 3, "months"); v[p + "_rx_pct"] = val(96, "%"); v[p + "_warning"] = val("no", "");
+        raw["wheel-" + (i + 1)] = "61 3" + i + " 1A 2B 3C 0" + i + " 0" + i + " " + Math.round(abs[i] / 0.025).toString(16).toUpperCase(); });
+      Object.assign(v, {rdc_all_wheels_known: val("yes", ""), rdc_all_sensors_heard: val("yes", ""), rdc_warning: val("no", ""), rdc_reset_requested: val("no", ""), rdc_interference: val("no", "")});
+      return {system: sys, values: v, raw, errors: {}};
     }
     if (sys === "windows") return {system: sys, values: {}, raw: {"window-status": "70 0A 01 00 37 00 04 08 01 08 09 23 FB 11 F9 00 00 00 00 04 3B 04 3B"}, errors: {}};
     return {system: sys, values: {}, raw: {}, errors: {}};

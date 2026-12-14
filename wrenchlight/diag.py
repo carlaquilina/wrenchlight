@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Callable
 
-from . import dtc, livedata, modules
+from . import dme, dtc, livedata, modules
 from .links import Link
 
 READ_FAULTS = bytes([0x18, 0x02, 0xFF, 0xFF])
@@ -37,6 +37,7 @@ def _printable(b: bytes) -> str:
 class Diagnostics:
     def __init__(self, link: Link) -> None:
         self._supported: set[int] | None = None
+        self._source: str | None = None
         self.link = link
 
     def identify(self, address: int, timeout: float = 0.6) -> dict | None:
@@ -96,7 +97,31 @@ class Diagnostics:
             self._supported = found or set()
         return self._supported or None
 
-    def live(self, keys: list[str] | None = None, everything: bool = False) -> list[dict]:
+    def live_source(self) -> str:
+        """'obd' when the engine computer answers standard OBD Mode 01 through this adapter,
+        otherwise 'dme': BMW's own engine values (dme.py). Decided once per connection."""
+        if self._source is None:
+            try:
+                sup = self.supported_pids()
+            except (OSError, ValueError):
+                sup = None
+            self._source = "obd" if sup else "dme"
+            self.link.log("info", "Live data: %s" % ("standard OBD (engine computer lists %d values)" % len(sup)
+                                                     if sup else "standard OBD got no answer through this adapter, "
+                                                     "using the engine computer's own BMW values instead"))
+        return self._source
+
+    def live(self, keys: list[str] | None = None, everything: bool = False) -> dict:
+        """{"values": [{key, name, unit, value, lo, hi}], "source", "errors", "raw"}."""
+        if self.live_source() == "obd":
+            rows = self._live_obd(keys, everything)
+            if any(r["value"] is not None for r in rows):
+                return {"values": rows, "source": "obd", "errors": {}, "raw": {}}
+            self.link.log("info", "Live data: OBD stopped answering, switching to the engine computer's own values")
+            self._source = "dme"
+        return self._live_dme(keys, everything)
+
+    def _live_obd(self, keys, everything) -> list[dict]:
         out = []
         supported = self.supported_pids()
         wanted = keys or (None if everything else livedata.DEFAULT_KEYS)
@@ -117,6 +142,32 @@ class Diagnostics:
             out.append({"key": p.key, "name": p.name, "unit": p.unit, "value": value,
                         "lo": p.lo, "hi": p.hi})
         return out
+
+    def _live_dme(self, keys, everything) -> dict:
+        values, raw, errors = dme.read_engine(self.link)
+        wanted = keys or (None if everything else livedata.DME_DEFAULT_KEYS)
+        if not wanted or "oil" in wanted:
+            v, r, e = dme.read_oil(self.link)
+            values.update(v); raw.update(r); errors.update(e)
+        if everything:
+            v, r, e = dme.read_ibs(self.link)
+            values.update(v); raw.update(r); errors.update(e)
+        for b in ("1", "2"):
+            lam = values.get("lambda_corr_b" + b)
+            if lam:  # lambda controller output around 1.0 = short-term fuel trim
+                values["stft" + b] = {"value": round((lam["value"] - 1) * 100, 1), "unit": "%",
+                                      "name": "Short fuel trim B" + b}
+        rows = []
+        for key, lo, hi in livedata.DME_ROWS:
+            if wanted and key not in wanted:
+                continue
+            v = values.get(key)
+            if v is None and key not in livedata.DME_DEFAULT_KEYS:
+                continue
+            rows.append({"key": key, "name": v["name"] if v else livedata.DME_NAMES.get(key, key),
+                         "unit": v["unit"] if v else livedata.DME_UNITS.get(key, ""),
+                         "value": v["value"] if v else None, "lo": lo, "hi": hi})
+        return {"values": rows, "source": "dme", "errors": errors, "raw": raw}
 
     def misfires(self) -> dict:
         """Per-cylinder misfire counts from the engine computer's misfire monitor (OBD Mode 06)."""

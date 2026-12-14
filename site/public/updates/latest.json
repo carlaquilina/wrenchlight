@@ -1,17 +1,17 @@
 {
-  "version": "0.8.0",
+  "version": "0.8.2",
   "android": {
     "url": "https://wrenchlight.tekwagon.com/downloads/wrenchlight-android-0.8.apk",
-    "sha256": "157171575c17fed3fdf330bf1f01becce62c1f5977a5e6ea901568ffd7e49e3c"
+    "sha256": "30069a348dda94ebadd739d805f3604d581359dd1d0a0faa3247b9749376c714"
   },
   "mac": {
     "arm64": {
       "url": "https://wrenchlight.tekwagon.com/downloads/wrenchlight-mac-0.8-arm64.zip",
-      "sha256": "aaacbe412cf8e455afa8e87a4521f907925b9873febf11bdd1d96e7dea3ad0b2"
+      "sha256": "6ca0787794806498d4ff0c768e8d4121ce388471359cf73a4593613156a36036"
     },
     "x86_64": {
       "url": "https://wrenchlight.tekwagon.com/downloads/wrenchlight-mac-0.8-x86_64.zip",
-      "sha256": "9b273fd842d00d926bbe352bf4a93789938d6f516b095972f0619009f0d7dfeb"
+      "sha256": "3dbb9435b6c9634bf0a63a8e3a90ae75c50655dac6341ee4fad006b2fd6b4772"
     }
   }
 }

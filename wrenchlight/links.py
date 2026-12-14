@@ -72,15 +72,29 @@ class Link:
                    or is_report_state(payload) or (permit is not None and sid in permit))
         if not allowed:
             raise GuardError("Service 0x%02X blocked by read-only guard" % sid)
+        is_read = sid in READ_ONLY_SERVICES or is_report_state(payload)
         with self.lock:
             try:
+                resp = self._kwp(target, payload, timeout)
+                self.silent = 0
+                return resp
+            except TimeoutError:
+                # A module that doesn't exist or is asleep times out, which is normal. But when
+                # several different requests in a row get nothing, the adapter itself has usually
+                # stopped passing traffic without closing the connection. Reconnect and ask once
+                # more (reads only).
+                if timeout >= 1.0:  # short timeouts are module scans, where silence is expected
+                    self.silent = getattr(self, "silent", 0) + 1
+                if not is_read or getattr(self, "silent", 0) < 3 or not self._reopen():
+                    raise
+                self.silent = 0
+                self.log("info", "Nothing answered %s times in a row; reconnected to the adapter, asking again" % 3)
                 return self._kwp(target, payload, timeout)
             except (OSError, LinkError) as e:
                 # The THOR sometimes drops the TCP connection mid-session ("Broken pipe").
                 # A read is safe to repeat, so reconnect once and ask again. Anything that
                 # changes the car is never repeated automatically.
-                if (isinstance(e, TimeoutError) or not (sid in READ_ONLY_SERVICES or is_report_state(payload))
-                        or not self._reopen()):
+                if not is_read or not self._reopen():
                     raise
                 self.log("info", "Connection dropped (%s); reconnected, asking again" % (e or type(e).__name__))
                 return self._kwp(target, payload, timeout)
@@ -93,7 +107,13 @@ class Link:
         if payload[0] not in OBD_READ_MODES:
             raise GuardError("OBD mode 0x%02X blocked by read-only guard" % payload[0])
         with self.lock:
-            return self._obd(payload, timeout)
+            try:
+                return self._obd(payload, timeout)
+            except (OSError, LinkError) as e:
+                if isinstance(e, TimeoutError) or not self._reopen():
+                    raise
+                self.log("info", "Connection dropped (%s); reconnected, asking again" % (e or type(e).__name__))
+                return self._obd(payload, timeout)
 
     def close(self) -> None:
         pass
@@ -232,19 +252,25 @@ class BmwFastTcpLink(_TcpMixin, Link):
                     deadline = time.monotonic() + 5.0
                     continue
                 return t.data
+        self.log("info", "no answer from 0x%02X within %.1f s" % (target, timeout))
         raise TimeoutError("no answer from 0x%02X" % target)
 
     def _obd(self, payload, timeout):
-        # Experimental: functional OBD request through the BMW-FAST framing.
-        raw = bytearray(tg.encode(OBD_FUNCTIONAL, payload))
-        raw[0] = 0xC0 | len(payload)
-        raw[-1] = tg.checksum(bytes(raw[:-1]))
-        self._send(bytes(raw))
+        # A BMW-FAST-to-D-CAN adapter (the THOR in "BMW direct" mode) sends every telegram on CAN
+        # 0x6F1 with the target as the first byte. The old functional request to 0x33 therefore
+        # went nowhere: the engine computer only answers OBD on 0x7DF, and the adapter has no way
+        # to put it there. Asking the engine computer (0x12) directly is the one form that can
+        # work; whether its BMW diagnostic address accepts OBD Mode 01 is checked once per
+        # connection by Diagnostics, which falls back to BMW's own reads (dme.py) if not.
+        sent = tg.encode(0x12, payload)
+        self._send(sent)
         out: list[bytes] = []
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             for t in self._collect(deadline):
-                if t.source != tg.TESTER and t.data and t.data[0] == payload[0] + 0x40:
+                if t.source == 0x12 and t.target == tg.TESTER and t.data and t.data[0] in (payload[0] + 0x40, 0x7F):
+                    if t.data[0] == 0x7F:
+                        return out
                     out.append(t.data)
                     deadline = min(deadline, time.monotonic() + 0.15)
         return out

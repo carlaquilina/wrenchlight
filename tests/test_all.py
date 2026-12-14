@@ -12,6 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from wrenchlight import bmwjobs, dtc, probe, telegram as tg  # noqa: E402
 from wrenchlight.diag import Diagnostics  # noqa: E402
+from wrenchlight import checkup, links, systems  # noqa: E402
 from wrenchlight.links import BmwFastTcpLink, ElmTcpLink, GuardError, SimLink  # noqa: E402
 from wrenchlight.simulator import SimServer  # noqa: E402
 
@@ -285,6 +286,7 @@ class ServiceTests(unittest.TestCase):
             sent.append(req[0])
             return real(addr, req, *a, **k)
         link.kwp = spy
+        pace, backup.PACE = backup.PACE, 0  # the pacing is for the real adapter; the simulated car doesn't need it
         try:
             with tempfile.TemporaryDirectory() as d:
                 r = backup.back_up(self.runner.diag, out_dir=d)
@@ -293,6 +295,7 @@ class ServiceTests(unittest.TestCase):
                 self.assertEqual(data["kind"], "wrenchlight-car-backup")
         finally:
             link.kwp = real
+            backup.PACE = pace
         self.assertTrue(set(sent) <= {0x1A, 0x21, 0x22}, set(sent))
 
     def test_reads_survive_a_dropped_connection(self):
@@ -547,10 +550,22 @@ class FlowMixin:
         self.assertEqual([f["code"] for f in faults], ["2A82", "29E0"])
         d.clear_faults(0x72)
         self.assertEqual(d.read_faults(0x72), [])
-        self.assertEqual([f["code"] for f in d.obd_faults()], ["P0171", "P0303"])
-        live = {v["key"]: v["value"] for v in d.live()}
+        r = d.live()
+        live = {v["key"]: v["value"] for v in r["values"]}
         self.assertTrue(600 <= live["rpm"] <= 2600, live)
-        self.assertEqual(live["volts"], 13.93)
+        if getattr(self, "obd", True):
+            self.assertEqual([f["code"] for f in d.obd_faults()], ["P0171", "P0303"])
+            self.assertEqual(r["source"], "obd")
+            self.assertEqual(live["volts"], 13.93)
+        else:  # like the THOR: no standard OBD, so the engine computer's own values stand in
+            self.assertEqual(r["source"], "dme")
+            self.assertEqual(live["volts"], 13.94)
+            self.assertTrue(15 <= live["coolant"] <= 95, live)
+            self.assertIn("oil", live)
+            self.assertEqual(live["stft1"], 2.0)
+            full = {v["key"]: v["value"] for v in d.live(everything=True)["values"]}
+            self.assertEqual(full["battery_volts"], 12.62)
+            self.assertEqual(full["battery_amps"], -2.4)
 
 
 class SimFlow(FlowMixin, unittest.TestCase):
@@ -559,6 +574,8 @@ class SimFlow(FlowMixin, unittest.TestCase):
 
 
 class BmwFastTcpFlow(FlowMixin, unittest.TestCase):
+    obd = False
+
     def test(self):
         port = free_port()
         SimServer(port, "bmw-fast").start_background()
@@ -579,6 +596,77 @@ class ElmTcpFlow(FlowMixin, unittest.TestCase):
             self.run_flow(link)
         finally:
             link.close()
+
+
+class ThorBehaviourTests(unittest.TestCase):
+    """What Carl's THOR does that the old simulator didn't (2026-12-14)."""
+
+    def test_silent_adapter_is_reconnected(self):
+        class Silent(links.Link):
+            name = "bmw-fast"
+
+            def __init__(self):
+                super().__init__()
+                self.dead, self.reopened = True, 0
+
+            def _kwp(self, target, payload, timeout):
+                if self.dead:
+                    raise TimeoutError("no answer")
+                return bytes([payload[0] + 0x40]) + payload[1:]
+
+            def _reopen(self):
+                self.reopened += 1
+                self.dead = False
+                return True
+        lk = Silent()
+        for _ in range(2):
+            with self.assertRaises(TimeoutError):
+                lk.kwp(0x12, bytes([0x22, 0x40, 0x00]), 1.5)
+        self.assertEqual(lk.kwp(0x12, bytes([0x22, 0x40, 0x00]), 1.5), bytes([0x62, 0x40, 0x00]))
+        self.assertEqual(lk.reopened, 1)
+        # a module scan (short timeouts) never triggers it
+        lk2 = Silent()
+        for _ in range(5):
+            with self.assertRaises(TimeoutError):
+                lk2.kwp(0x55, bytes([0x1A, 0x80]), 0.35)
+        self.assertEqual(lk2.reopened, 0)
+        # and a write is never repeated
+        lk3 = Silent()
+        lk3.silent = 5
+        with self.assertRaises(TimeoutError):
+            lk3.kwp(0x72, bytes([0x30, 0x0A, 0x07, 0x01]), 1.5, permit=frozenset({0x30}))
+        self.assertEqual(lk3.reopened, 0)
+
+    def test_battery_screen_without_obd(self):
+        port = free_port()
+        srv = SimServer(port, "bmw-fast")
+        srv.start_background()
+        link = BmwFastTcpLink("127.0.0.1", port)
+        try:
+            r = systems.live(link, "battery")
+            self.assertEqual(r["values"]["volts"]["value"], 12.62)  # battery sensor (IBS), more precise
+            self.assertIn("rpm", r["values"])
+            self.assertFalse(link.obd_ok)
+            r = systems.live(link, "battery")  # OBD isn't asked again on this connection
+            self.assertNotIn("volts", r["errors"])
+            self.assertEqual(systems.live(link, "air-suspension")["values"]["left"]["value"], 412)
+        finally:
+            link.close()
+            srv.shutdown()
+
+    def test_dme_layout(self):
+        from wrenchlight import dme
+        from wrenchlight.simulator import SimulatedE70
+        ans = SimulatedE70()._dme_values()
+        self.assertTrue(dme.byte_order(ans))
+        v = dme.decode(ans, dme.MESSWERTE_FIELDS)
+        self.assertEqual(v["volts"]["value"], 13.94)
+        self.assertEqual(v["iat"]["value"], 24.75)
+        self.assertAlmostEqual(v["pedal_v"]["value"], 0.74, delta=0.01)
+        # swapped bytes: the pedal check spots it
+        sw = bytearray(ans)
+        sw[26], sw[27] = sw[27], sw[26]
+        self.assertFalse(dme.byte_order(bytes(sw)))
 
 
 class ProbeTests(unittest.TestCase):
@@ -679,10 +767,10 @@ class LiveDataTests(unittest.TestCase):
 
     def test_supported_only_and_misfires(self):
         d = Diagnostics(SimLink())
-        keys = {v["key"] for v in d.live(everything=True)}
+        keys = {v["key"] for v in d.live(everything=True)["values"]}
         self.assertIn("oil", keys)
         self.assertNotIn("cat_b1", keys)  # the simulated car doesn't report catalyst temps
-        self.assertEqual({v["key"] for v in d.live()} - set(__import__("wrenchlight.livedata").livedata.DEFAULT_KEYS), set())
+        self.assertEqual({v["key"] for v in d.live()["values"]} - set(__import__("wrenchlight.livedata").livedata.DEFAULT_KEYS), set())
         m = {c["cylinder"]: c for c in d.misfires()["cylinders"]}
         self.assertEqual(len(m), 8)
         self.assertEqual((m[5]["recent"], m[5]["average"]), (7, 4))
@@ -818,7 +906,25 @@ class ServerTests(unittest.TestCase):
 
         self.assertIn(b"Wrenchlight", urllib.request.urlopen(base + "/").read())
         self.assertEqual(call("/api/connect", {"mode": "simulator"})[1]["connected"], True)
-        self.assertEqual(len(call("/api/scan", {})[1]["modules"]), 7)
+        self.assertEqual(len(call("/api/scan", {})[1]["modules"]), 9)
+        # Car check: every row read-only, saved; tyres decoded from the simulated RDC; a session log on disk
+        tmp = tempfile.mkdtemp()
+        old_dir = checkup.CHECK_DIR
+        checkup.CHECK_DIR = tmp
+        try:
+            code, r = call("/api/checkup", {})
+        finally:
+            checkup.CHECK_DIR = old_dir
+        self.assertEqual(code, 200, r)
+        self.assertEqual(r["total"], len(checkup.STEPS) + 1)
+        self.assertGreaterEqual(r["ok"], len(checkup.STEPS) - 1)
+        self.assertTrue(os.path.exists(r["saved"]))
+        self.assertTrue(r["log_file"] and os.path.exists(r["log_file"]))
+        self.assertIn("Car check", open(r["log_file"]).read())
+        t = call("/api/system-live?system=tyres")[1]
+        self.assertEqual(t["values"]["fl_pressure"]["value"], 2.45)
+        self.assertEqual(t["values"]["rr_temp"]["value"], 17)
+        self.assertEqual(t["values"]["rl_target"]["value"], 2.4)
         self.assertEqual(call("/api/clear", {"addr": "12"})[0], 400)
         self.assertEqual(call("/api/clear", {"addr": "12", "confirm": "CLEAR"})[0], 200)
         self.assertEqual(call("/api/faults?addr=12")[1]["faults"], [])

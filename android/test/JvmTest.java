@@ -8,36 +8,40 @@ public class JvmTest {
     static int fails = 0;
     static void check(boolean c, String what) { System.out.println((c ? "PASS " : "FAIL ") + what); if (!c) fails++; }
 
-    static void flow(String name, Link l) throws Exception {
+    static void flow(String name, Link l, boolean obd) throws Exception {
         Diag d = new Diag(l, new HashMap<String, String>());
         JSONArray mods = d.scan(false, null);
         Set<String> a = new HashSet<String>();
         String dmeIdent = "";
         for (int i = 0; i < mods.length(); i++) { a.add(mods.getJSONObject(i).getString("address"));
             if (mods.getJSONObject(i).getString("address").equals("12")) dmeIdent = mods.getJSONObject(i).getString("ident_text"); }
-        check(a.containsAll(Arrays.asList("12", "18", "29", "40")) && a.size() == 7, name + " scan finds 7 modules " + a);
+        check(a.containsAll(Arrays.asList("12", "18", "29", "40")) && a.size() == (name.equals("sim") ? 7 : 9), name + " scan finds every simulated module " + a);
         check(dmeIdent.contains("7568412"), name + " DME ident");
         JSONArray f = d.readFaults(0x12);
         check(f.length() == 2 && f.getJSONObject(0).getString("code").equals("2A82"), name + " DME faults " + f);
         d.clearFaults(0x72);
         check(d.readFaults(0x72).length() == 0, name + " clear FRM faults");
-        JSONArray o = d.obdFaults();
-        check(o.length() == 2 && o.getJSONObject(0).getString("code").equals("P0171"), name + " OBD codes " + o);
-        JSONArray all = d.live(true);
-        boolean hasOil = false, hasCat = false;
-        for (int i = 0; i < all.length(); i++) { String k = all.getJSONObject(i).getString("key");
-            if (k.equals("oil")) hasOil = true; if (k.equals("cat_b1")) hasCat = true; }
-        check(hasOil && !hasCat, name + " live shows only supported values");
-        JSONArray mis = d.misfires().getJSONArray("cylinders");
-        int cyl5 = -1;
-        for (int i = 0; i < mis.length(); i++) if (mis.getJSONObject(i).getInt("cylinder") == 5) cyl5 = mis.getJSONObject(i).getInt("recent");
-        check(mis.length() == 8 && cyl5 == 7, name + " misfires per cylinder " + mis);
-        JSONArray live = d.live(false);
+        if (obd) {
+            JSONArray o = d.obdFaults();
+            check(o.length() == 2 && o.getJSONObject(0).getString("code").equals("P0171"), name + " OBD codes " + o);
+            JSONArray all = d.live(true).getJSONArray("values");
+            boolean hasOil = false, hasCat = false;
+            for (int i = 0; i < all.length(); i++) { String k = all.getJSONObject(i).getString("key");
+                if (k.equals("oil")) hasOil = true; if (k.equals("cat_b1")) hasCat = true; }
+            check(hasOil && !hasCat, name + " live shows only supported values");
+            JSONArray mis = d.misfires().getJSONArray("cylinders");
+            int cyl5 = -1;
+            for (int i = 0; i < mis.length(); i++) if (mis.getJSONObject(i).getInt("cylinder") == 5) cyl5 = mis.getJSONObject(i).getInt("recent");
+            check(mis.length() == 8 && cyl5 == 7, name + " misfires per cylinder " + mis);
+        }
+        JSONObject lr = d.live(false);
+        JSONArray live = lr.getJSONArray("values");
         double rpm = -1, volts = -1;
         for (int i = 0; i < live.length(); i++) { JSONObject v = live.getJSONObject(i);
             if (v.getString("key").equals("rpm")) rpm = v.getDouble("value");
             if (v.getString("key").equals("volts")) volts = v.getDouble("value"); }
-        check(rpm >= 600 && rpm <= 2600 && volts == 13.93, name + " live rpm=" + rpm + " volts=" + volts);
+        check(rpm >= 600 && rpm <= 2600 && volts == (obd ? 13.93 : 13.94) && lr.getString("source").equals(obd ? "obd" : "dme"),
+              name + " live (" + lr.getString("source") + ") rpm=" + rpm + " volts=" + volts);
         boolean blocked = false;
         try { l.kwp(0x12, Hex.bytes(0x2E, 0x00), 500, false); } catch (Link.GuardException e) { blocked = true; }
         check(blocked, name + " guard blocks write service");
@@ -177,11 +181,11 @@ public class JvmTest {
     public static void main(String[] args) throws Exception {
         System.setProperty("sun.net.http.allowRestrictedHeaders", "true");
         int pb = Integer.parseInt(args[0]), pe = Integer.parseInt(args[1]);
-        flow("sim", new SimLink(null));
-        flow("bmw-fast", new BmwFastLink("127.0.0.1", pb, null));
+        flow("sim", new SimLink(null), true);
+        flow("bmw-fast", new BmwFastLink("127.0.0.1", pb, null), false);
         ElmLink e = new ElmLink("127.0.0.1", pe, null);
         check(e.version.contains("ELM327"), "elm version");
-        flow("elm", e);
+        flow("elm", e, true);
         File tmp = new File(System.getProperty("java.io.tmpdir"), "wl-test");
         JSONObject r = Probe.run(Arrays.asList("127.0.0.1"), new int[]{pb}, tmp, new Link.Log() { public void add(String d, String t) {} });
         check(r.getJSONObject("best").getString("kind").equals("bmw-fast"), "probe bmw-fast");

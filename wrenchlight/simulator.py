@@ -38,6 +38,8 @@ class SimulatedE70:
             0x60: SimEcu(0x60, "9187066", []),                                 # KOMBI
             0x72: SimEcu(0x72, "6981467", [(0xA6B4, 0x60)]),                   # FRM
             0x78: SimEcu(0x78, "9195470", []),                                 # IHKA
+            0x38: SimEcu(0x38, "6788520", []),                                 # EHC
+            0x20: SimEcu(0x20, "6781580", []),                                 # RDC
         }
         self.obd_codes = [(0x01, 0x71), (0x03, 0x03)]  # P0171, P0303
         self.odometer = 182_346
@@ -52,8 +54,60 @@ class SimulatedE70:
         body += b"".join(w(k // 10) for k in km) + b"".join(w(k // 10) for k in self.battery_regs) + w(1400)
         return body + bytes(8) + b"".join(w(n) for n in (0, 2, 11, 0, 0, 0))
 
+    def _dme_values(self) -> bytes:
+        """STATUS_MESSWERTE (22 40 00) laid out as n62_tue2's BETRIEBSWTAB says (see dme.py)."""
+        t = time.monotonic() - self.t0
+        rpm = 700 + 1800 * (0.5 + 0.5 * math.sin(t / 3))
+        a = bytearray(47)
+        a[0:3] = b"\x62\x40\x00"
+        w = lambda i, v: a.__setitem__(slice(i, i + 2), int(v).to_bytes(2, "big"))  # noqa: E731
+        w(3, 2.9 / 0.008)
+        w(5, 1.02 / 0.000030517578125); w(7, 0.98 / 0.000030517578125)
+        a[9] = int(max(0, (rpm - 800) / 30) / 1.25)
+        w(10, rpm / 0.25)
+        a[12] = 70
+        w(13, 1205); w(15, 1102)
+        a[17] = int((25 + 48) / 0.75); a[18] = int((min(92, 20 + t * 2) + 48) / 0.75)
+        a[19] = 16
+        a[20] = int(4 / 0.392156)
+        w(21, rpm / 40 / 0.1)
+        w(23, 12 / 0.0015259)
+        a[25] = 148  # 13.94 V
+        w(26, 0.74 / 0.0048828)
+        a[28] = int((80 + 48) / 0.75)
+        a[45] = 160; a[46] = 158
+        return bytes(a)
+
+    def _rdc_wheel(self, slot: int) -> bytes:
+        pressures = (3.45, 3.43, 3.71, 3.70)  # absolute bar
+        d = bytearray(21)
+        d[0:4] = (0x1A2B3C00 + slot).to_bytes(4, "big")
+        d[4] = slot
+        d[5] = round(pressures[slot] / 0.025)
+        d[6] = 14 + slot
+        d[7] = round(3.4 / 0.025)
+        d[8:10] = (412).to_bytes(2, "big")
+        d[10] = 96
+        d[11:13] = (180).to_bytes(2, "big")
+        d[13:15] = (64).to_bytes(2, "big")
+        return bytes([0x61, 0x30 + slot]) + bytes(d)
+
     def _extra(self, target: int, payload: bytes) -> bytes | None:
         p = bytes(payload)
+        if target == 0x12 and p == bytes([0x22, 0x40, 0x00]):
+            return self._dme_values()
+        if target == 0x12 and p == bytes([0x30, 0x0E, 0x01]):
+            return bytes([0x70, 0x0E, 0x01, 150]) + (int((min(105, 20 + (time.monotonic() - self.t0) * 1.5)) * 10)).to_bytes(2, "big") + bytes([0x1F, 0x40])
+        if target == 0x12 and p == bytes([0x22, 0x40, 0x2B]):
+            return bytes([0x62, 0x40, 0x2B, int((18 + 48) / 0.75)]) + int((12.62 - 6) / 0.00025).to_bytes(2, "big") + int((-2.4 + 200) / 0.08).to_bytes(2, "big")
+        if target == 0x12 and p[:1] == b"\x01":
+            return bytes([0x7F, 0x01, 0x11])  # a BMW diagnostic address doesn't do OBD Mode 01
+        if target == 0x38 and p == bytes([0x21, 0xC0]):
+            return bytes([0x61, 0xC0]) + b"".join(int(v).to_bytes(2, "big") for v in (412, 409, 12450, 2310, 2296))
+        if target == 0x20 and len(p) == 2 and p[0] == 0x21 and 0x30 <= p[1] <= 0x33:
+            return self._rdc_wheel(p[1] - 0x30)
+        if target == 0x20 and p == bytes([0x21, 0x36]):
+            return bytes([0x61, 0x36, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 0]) + (433).to_bytes(2, "big")
         if target == 0x12 and p == bytes([0x22, 0x40, 0x22]):
             return bytes([0x62, 0x40, 0x22]) + self._pm1()
         if target == 0x12 and p == bytes([0x22, 0x40, 0x23]):
@@ -172,8 +226,12 @@ class _Handler(socketserver.BaseRequestHandler):
                 return
             for t in dec.feed(chunk):
                 if t.target == 0x33:
-                    for p in self.server.car.handle_obd(t.data):
-                        self.request.sendall(tg.encode(tg.TESTER, p, 0x12))
+                    # A BMW-FAST-to-D-CAN adapter puts this on CAN 0x6F1 with 0x33 as the first byte,
+                    # where nothing answers (the THOR on Carl's car, 2026-12-14). Only an adapter
+                    # started with obd_functional=True (tests) answers it.
+                    if getattr(self.server, "obd_functional", False):
+                        for p in self.server.car.handle_obd(t.data):
+                            self.request.sendall(tg.encode(tg.TESTER, p, 0x12))
                     continue
                 resp = self.server.car.handle_kwp(t.target, t.data)
                 if resp is not None:

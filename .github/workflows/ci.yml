@@ -29,6 +29,8 @@ jobs:
           path: android/build/Wrenchlight.apk
 
   mac-app:
+    permissions:
+      contents: write   # to attach the zips to a prerelease (see the last step)
     strategy:
       matrix:
         os: [macos-15, macos-15-intel]   # Apple silicon and Intel
@@ -87,3 +89,17 @@ jobs:
           path: |
             dist/mac/*.zip
             dist/mac/*.png
+      - name: Attach the zips to a prerelease (Claude's cloud sessions can fetch release assets, not artifacts)
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ci-${{ github.event.pull_request.head.sha }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --prerelease --target "$SHA" \
+              --title "CI build ${SHA:0:7}" --notes "Mac builds from CI for commit $SHA. Not a public release." || true
+          for i in 1 2 3 4 5; do
+            gh release upload "$TAG" dist/mac/*.zip -R "$GITHUB_REPOSITORY" --clobber && break
+            sleep $((i * 5))
+          done

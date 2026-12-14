@@ -69,6 +69,25 @@ DEFAULT_KEYS = ["rpm", "coolant", "oil", "iat", "speed", "load", "throttle", "ma
 
 SUPPORT_PIDS = (0x00, 0x20, 0x40, 0x60)
 
+# The same screen fed by the engine computer's own values (dme.py), for adapters that don't pass
+# standard OBD on. (key, lo, hi) in display order; keys shared with the OBD list mean the same thing.
+DME_ROWS = [
+    ("rpm", 0, 7000), ("coolant", -40, 130), ("oil", -40, 150), ("iat", -40, 80), ("speed", 0, 250),
+    ("throttle", 0, 100), ("maf", 0, 300), ("timing", -20, 50), ("stft1", -25, 25), ("stft2", -25, 25),
+    ("volts", 10, 16), ("radiator_out", -40, 130),
+    ("torque", 0, 100), ("injection_ms", 0, 20), ("idle_target", 0, 1500), ("cam_in", 0, 200), ("cam_ex", 0, 200),
+    ("pedal_v", 0, 5), ("oil_level_short", 0, 75), ("oil_level_long", 0, 75), ("oil_level_now", 0, 75),
+    ("battery_volts", 10, 16), ("battery_amps", -100, 100), ("battery_temp", -20, 60),
+]
+DME_DEFAULT_KEYS = ["rpm", "coolant", "oil", "iat", "speed", "throttle", "maf", "timing", "stft1", "stft2",
+                    "volts", "radiator_out"]
+DME_NAMES = {"rpm": "Engine speed", "coolant": "Coolant temp", "oil": "Oil temp", "iat": "Intake air temp",
+             "speed": "Vehicle speed", "throttle": "Throttle position", "maf": "Mass air flow",
+             "timing": "Ignition advance", "stft1": "Short fuel trim B1", "stft2": "Short fuel trim B2",
+             "volts": "Battery voltage (engine computer)", "radiator_out": "Radiator outlet temp"}
+DME_UNITS = {"rpm": "rpm", "coolant": "°C", "oil": "°C", "iat": "°C", "speed": "km/h", "throttle": "%",
+             "maf": "g/s", "timing": "°", "stft1": "%", "stft2": "%", "volts": "V", "radiator_out": "°C"}
+
 
 def parse_support(payload: bytes) -> set[int]:
     """41 base A B C D -> set of supported PIDs (bit 31 of ABCD is base+1)."""

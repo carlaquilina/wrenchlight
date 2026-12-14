@@ -108,7 +108,31 @@ public final class Diag {
         return supported.isEmpty() ? null : supported;
     }
 
-    public JSONArray live(boolean everything) throws IOException, JSONException {
+    private String source;
+
+    /** "obd" if the engine computer answers standard OBD through this adapter, else "dme" (BMW's own values). */
+    public synchronized String liveSource() throws IOException {
+        if (source == null) {
+            java.util.Set<Integer> sup = null;
+            try { sup = supportedPids(); } catch (IOException e) { sup = null; }
+            source = sup != null ? "obd" : "dme";
+        }
+        return source;
+    }
+
+    /** {"values": [...], "source", "errors"}. */
+    public JSONObject live(boolean everything) throws IOException, JSONException {
+        if (liveSource().equals("obd")) {
+            JSONArray rows = liveObd(everything);
+            for (int i = 0; i < rows.length(); i++) if (!rows.getJSONObject(i).isNull("value")) {
+                JSONObject r = new JSONObject(); r.put("values", rows); r.put("source", "obd"); r.put("errors", new JSONObject()); return r;
+            }
+            source = "dme";
+        }
+        return Dme.live(link, everything);
+    }
+
+    private JSONArray liveObd(boolean everything) throws IOException, JSONException {
         JSONArray out = new JSONArray();
         java.util.Set<Integer> sup = supportedPids();
         for (LiveData.Pid p : LiveData.PIDS) {
